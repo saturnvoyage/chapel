@@ -1,3 +1,4 @@
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as THREE from 'three';
 import {
   createAshlarTextures,
@@ -618,6 +619,40 @@ export function buildChapel(scene) {
   );
   headWire.position.set(-1.15, 1.69, -4.2);
   scaleRefGroup.add(headWire);
+
+
+  // 阶段四：可选公版高清画作（assets/icon.webp, assets/annunciation.webp）与雕像精模（assets/statue.glb）无缝替换钩子
+  const texLoader = new THREE.TextureLoader();
+  texLoader.load('./assets/icon.webp', (tex) => {
+    tex.colorSpace = THREE.SRGBColorSpace;
+    iconArt.material.map = tex;
+    iconArt.material.needsUpdate = true;
+  }, undefined, () => {});
+
+  texLoader.load('./assets/annunciation.webp', (tex) => {
+    tex.colorSpace = THREE.SRGBColorSpace;
+    annunArt.material.map = tex;
+    annunArt.material.needsUpdate = true;
+  }, undefined, () => {});
+
+  const gltfLoader = new GLTFLoader();
+  gltfLoader.load('./assets/statue.glb', (gltf) => {
+    const model = gltf.scene;
+    const box = new THREE.Box3().setFromObject(model);
+    const size = box.getSize(new THREE.Vector3());
+    const scale = 1.38 / Math.max(0.001, size.y);
+    model.scale.setScalar(scale);
+    model.position.set(0, 0.30, 0.04);
+    model.traverse((n) => {
+      if (n.isMesh) {
+        n.castShadow = true;
+        n.receiveShadow = true;
+      }
+    });
+    reredosGroup.remove(statueRobe);
+    reredosGroup.remove(statueHead);
+    reredosGroup.add(model);
+  }, undefined, () => {});
 
   return {
     altarGroup,

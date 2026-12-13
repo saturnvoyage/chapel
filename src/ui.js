@@ -6,7 +6,7 @@ import { formatClock } from './atmosphere.js';
 
 export const PIVOT_EPS = 0.01;
 
-export function setupUI({ camera, controls, chapel, candleSys, atmosphere, audioEngine, bloomPass }) {
+export function setupUI({ camera, controls, chapel, candleSys, atmosphere, audioEngine, bloomPass, setQualityMode }) {
   let lang = 'zh';
   let currentEyeHeight = 1.68;
   let activePreset = 'humanStand';
@@ -339,6 +339,13 @@ export function setupUI({ camera, controls, chapel, candleSys, atmosphere, audio
     const b = parseFloat(e.target.value);
     document.getElementById('bloomVal').textContent = b.toFixed(2);
     bloomPass.strength = b;
+  });
+
+  document.getElementById('qualityBar').addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-quality]');
+    if (!btn) return;
+    document.querySelectorAll('#qualityBar button').forEach(b => b.classList.toggle('active', b === btn));
+    setQualityMode(btn.dataset.quality);
   });
 
   // Audio controls

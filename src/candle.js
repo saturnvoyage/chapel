@@ -4,14 +4,47 @@ import { CHAPEL_DIMS } from './chapel.js';
 
 export const INITIAL_CANDLE_H = 0.54;
 export const MIN_CANDLE_H = 0.14;
+const MAX_CANDLE_H = 0.68;
 
 function smoothstepJS(e0, e1, x) {
   const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0)));
   return t * t * (3 - 2 * t);
 }
 
-function createCandleBodyGeometry() {
-  const geo = new THREE.CylinderGeometry(0.022, 0.0245, 1.0, 48, 36, false);
+// 阶段四：真实外柱壁 -> 圆润熔缘 -> 凹陷熔池内壁的 LatheGeometry（以顶部 y=0 为基准向下延伸）
+function createRecessedCandleGeometry() {
+  const rOut = 0.0235;
+  const rIn = 0.0172;
+  const poolDepth = 0.013;
+
+  // 截面轮廓点（从底部中心 -> 外壁底部 -> 外壁顶部 -> 熔池边缘 -> 凹陷内壁 -> 熔池中心）
+  const profile = [
+    new THREE.Vector2(0.0001, -MAX_CANDLE_H),
+    new THREE.Vector2(rOut * 1.04, -MAX_CANDLE_H),
+    new THREE.Vector2(rOut * 1.02, -0.18),
+    new THREE.Vector2(rOut * 0.98, -0.05),
+    new THREE.Vector2(rOut * 0.96, -0.012),
+    new THREE.Vector2(rOut * 0.91, -0.002),
+    new THREE.Vector2((rOut + rIn) * 0.5, 0.0),
+    new THREE.Vector2(rIn * 1.04, -0.003),
+    new THREE.Vector2(rIn * 0.96, -poolDepth),
+    new THREE.Vector2(0.002, -poolDepth - 0.0015)
+  ];
+
+  // 在柱身段加密纵向分段，保证蜡泪与熔缘平滑
+  const dense = [];
+  for (let i = 0; i < profile.length - 1; i++) {
+    const a = profile[i];
+    const b = profile[i + 1];
+    const steps = i === 1 ? 18 : (i === 2 ? 12 : 4);
+    for (let s = 0; s < steps; s++) {
+      const t = s / steps;
+      dense.push(new THREE.Vector2(THREE.MathUtils.lerp(a.x, b.x, t), THREE.MathUtils.lerp(a.y, b.y, t)));
+    }
+  }
+  dense.push(profile[profile.length - 1]);
+
+  const geo = new THREE.LatheGeometry(dense, 52);
   const pos = geo.attributes.position;
   for (let i = 0; i < pos.count; i++) {
     let x = pos.getX(i);
@@ -19,12 +52,17 @@ function createCandleBodyGeometry() {
     let z = pos.getZ(i);
     const angle = Math.atan2(z, x);
     const r = Math.hypot(x, z);
-    if (y > 0.46 && r > 0.004) {
-      const rimWave = Math.sin(angle * 2.0 + 0.5) * 0.008 + Math.cos(angle * 3.0 - 0.7) * 0.005;
-      y += rimWave * (r / 0.0245);
+
+    // 顶部熔缘轻微不对称起伏
+    if (y > -0.025 && r > 0.012) {
+      const rimMask = smoothstepJS(-0.025, 0.0, y);
+      const rimWave = (Math.sin(angle * 2.0 + 0.5) * 0.0032 + Math.cos(angle * 3.0 - 0.8) * 0.0018) * rimMask;
+      y += rimWave;
     }
-    if (r > 0.015) {
-      const drip = Math.pow(Math.max(0, Math.sin(angle * 3.0 + 0.3)), 6.0) * smoothstepJS(0.32, 0.49, y) * 0.0026;
+    // 凝固蜡泪（仅作用于顶部往下 0.14 m 外壁，燃烧变短时随顶部整体下移，不被压扁）
+    if (r > 0.020 && y > -0.16 && y < -0.002) {
+      const drip = Math.pow(Math.max(0, Math.sin(angle * 3.0 + 0.35)), 6.0)
+        * smoothstepJS(-0.15, -0.02, y) * smoothstepJS(0.0, -0.012, y) * 0.0028;
       x += Math.cos(angle) * drip;
       z += Math.sin(angle) * drip;
     }
@@ -32,6 +70,17 @@ function createCandleBodyGeometry() {
   }
   geo.computeVertexNormals();
   return geo;
+}
+
+// 阶段四：微弯编织烛芯（TubeGeometry）
+function createCurvedWickGeometry() {
+  const curve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0.0, -0.012, 0.0),
+    new THREE.Vector3(0.0005, -0.004, 0.0003),
+    new THREE.Vector3(0.0018, 0.003, 0.0008),
+    new THREE.Vector3(0.0034, 0.0085, 0.0014)
+  ]);
+  return new THREE.TubeGeometry(curve, 12, 0.0016, 8, false);
 }
 
 function createFlameShellGeometry(radiusScale = 1.0, heightScale = 1.0) {
@@ -49,6 +98,7 @@ export class CandleSystem {
     this.scene = scene;
     this.isBurning = true;
     this.burnRateMultiplier = 60;
+    this.qualityMode = 'high';
 
     this.sharedUniforms = {
       uTime: { value: 0 },
@@ -61,15 +111,16 @@ export class CandleSystem {
       uCandleDominance: { value: 0.96 }
     };
 
-    const sharedCandleGeo = createCandleBodyGeometry();
+    const sharedCandleGeo = createRecessedCandleGeometry();
+    const sharedWickGeo = createCurvedWickGeometry();
     const innerFlameGeo = createFlameShellGeometry(0.92, 0.96);
     const outerFlameGeo = createFlameShellGeometry(1.26, 1.08);
     const smokeTex = createSmokeTexture();
     const trayWaxMat = new THREE.MeshStandardMaterial({ color: '#d9b574', roughness: 0.42, metalness: 0.02 });
 
     this.candles = [
-      this._buildCandle(altarGroup, brassMat, sharedCandleGeo, innerFlameGeo, outerFlameGeo, smokeTex, trayWaxMat, -CHAPEL_DIMS.CANDLE_X, 0.0),
-      this._buildCandle(altarGroup, brassMat, sharedCandleGeo, innerFlameGeo, outerFlameGeo, smokeTex, trayWaxMat, CHAPEL_DIMS.CANDLE_X, 1.38)
+      this._buildCandle(altarGroup, brassMat, sharedCandleGeo, sharedWickGeo, innerFlameGeo, outerFlameGeo, smokeTex, trayWaxMat, -CHAPEL_DIMS.CANDLE_X, 0.0),
+      this._buildCandle(altarGroup, brassMat, sharedCandleGeo, sharedWickGeo, innerFlameGeo, outerFlameGeo, smokeTex, trayWaxMat, CHAPEL_DIMS.CANDLE_X, 1.38)
     ];
 
     this.setAllHeight(INITIAL_CANDLE_H);
@@ -85,6 +136,7 @@ export class CandleSystem {
         uEnvColor: u.uEnvColor,
         uEnvStrength: u.uEnvStrength,
         uCandleDominance: u.uCandleDominance,
+        uCandleHeight: { value: INITIAL_CANDLE_H },
         uBurnProgress: { value: 0.0 },
         uLitLevel: { value: 1.0 },
         uFlamePos: { value: new THREE.Vector3() },
@@ -93,15 +145,20 @@ export class CandleSystem {
         uSigma: { value: new THREE.Vector3(1.0, 3.2, 8.5) }
       },
       vertexShader: /* glsl */`
+        uniform float uCandleHeight;
         varying vec3 vWorldPos;
         varying vec3 vWorldNormal;
-        varying vec2 vUv;
+        varying float vLocalY;
+        varying float vAngle;
         varying float vDrip;
         void main() {
-          vUv = uv;
-          float angle = atan(position.z, position.x);
-          vDrip = pow(max(0.0, sin(angle * 3.0 + 0.3)), 6.0) * smoothstep(0.32, 0.50, position.y);
-          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vec3 pos = position;
+          // 底部截断：将低于 -uCandleHeight 的柱身顶点钳制在托盘平面，顶部熔池与蜡泪保持 1:1 真实物理尺寸
+          pos.y = max(pos.y, -uCandleHeight);
+          vLocalY = pos.y;
+          vAngle = atan(pos.z, pos.x);
+          vDrip = pow(max(0.0, sin(vAngle * 3.0 + 0.35)), 6.0) * smoothstep(-0.15, -0.02, pos.y);
+          vec4 wp = modelMatrix * vec4(pos, 1.0);
           vWorldPos = wp.xyz;
           vWorldNormal = normalize(mat3(modelMatrix) * normal);
           gl_Position = projectionMatrix * viewMatrix * wp;
@@ -110,6 +167,7 @@ export class CandleSystem {
       fragmentShader: /* glsl */`
         uniform float uSssGain;
         uniform float uFrostGain;
+        uniform float uCandleHeight;
         uniform float uBurnProgress;
         uniform float uLitLevel;
         uniform vec3 uEnvColor;
@@ -121,7 +179,8 @@ export class CandleSystem {
         uniform vec3 uSigma;
         varying vec3 vWorldPos;
         varying vec3 vWorldNormal;
-        varying vec2 vUv;
+        varying float vLocalY;
+        varying float vAngle;
         varying float vDrip;
 
         void main() {
@@ -131,25 +190,26 @@ export class CandleSystem {
           float dist = length(toFlame);
           vec3 L = toFlame / max(dist, 0.0001);
 
-          float topStart = mix(0.48, 0.24, uBurnProgress);
-          float topMask = smoothstep(topStart, 0.995, vUv.y);
-          float dripBoost = 1.0 + vDrip * (0.45 + 0.35 * uBurnProgress);
-          float opticalDepth = clamp(dist * 10.2 / dripBoost, 0.05, 2.5);
+          // 顶部 12 cm 内壁薄壁透射与三通道指数衰减
+          float distFromTop = max(0.0, -vLocalY);
+          float topMask = 1.0 - smoothstep(0.005, 0.14, distFromTop);
+          float dripBoost = 1.0 + vDrip * 0.45;
+          float opticalDepth = clamp(dist * 10.5 / dripBoost, 0.04, 2.5);
           vec3 transmittance = exp(-uSigma * opticalDepth * 0.42);
           float wrapDiff = max(0.0, dot(N, L) * 0.58 + 0.42);
           float backScatter = pow(max(0.0, dot(V, -L)), 2.2) * 0.72 + 0.35;
           vec3 sss = transmittance * vec3(1.56, 0.95, 0.42) * topMask * backScatter * uSssGain * (1.15 + 0.45 * uCandleDominance) * uLitLevel;
 
-          float frostNoise = 0.5 + 0.5 * sin(vUv.x * 37.0 + sin(vUv.y * 19.0) * 1.6);
-          float frostTop = mix(0.82, 0.52, uBurnProgress);
-          float frostMask = (1.0 - smoothstep(0.28, frostTop, vUv.y)) * (0.12 + 0.16 * frostNoise) * uFrostGain;
+          // 远离热区的陈放白霜
+          float frostNoise = 0.5 + 0.5 * sin(vAngle * 7.0 + sin(vLocalY * 32.0) * 1.6);
+          float frostMask = smoothstep(0.06, 0.24, distFromTop) * (0.12 + 0.16 * frostNoise) * uFrostGain;
           vec3 albedo = mix(uBaseColor, uFrostColor, clamp(frostMask, 0.0, 0.75));
 
           vec3 H = normalize(L + V);
-          float spec = pow(max(0.0, dot(N, H)), mix(28.0, 12.0, frostMask)) * (0.14 - 0.06 * frostMask) * uLitLevel;
+          float spec = pow(max(0.0, dot(N, H)), mix(30.0, 12.0, frostMask)) * (0.15 - 0.06 * frostMask) * uLitLevel;
 
           vec3 envFill = uEnvColor * (0.35 + 0.65 * max(0.0, N.y)) * (uEnvStrength * 1.35);
-          float fresnel = pow(1.0 - max(0.0, dot(N, V)), 3.0) * 0.20 * uLitLevel;
+          float fresnel = pow(1.0 - max(0.0, dot(N, V)), 3.0) * 0.22 * uLitLevel;
           vec3 color = albedo * (envFill + vec3(0.45, 0.26, 0.10) * wrapDiff * (0.65 + 0.45 * uCandleDominance) * uLitLevel)
                      + sss
                      + vec3(1.0, 0.68, 0.28) * spec
@@ -204,12 +264,12 @@ export class CandleSystem {
           vec3 L = normalize(uFlamePos - vWorldPos);
           vec3 H = normalize(L + V);
 
-          float wickHole = 1.0 - smoothstep(0.0022, 0.0042, r);
-          float rimGlow = smoothstep(0.011, 0.0185, r);
+          float wickHole = 1.0 - smoothstep(0.0020, 0.0040, r);
+          float rimGlow = smoothstep(0.010, 0.0168, r);
           vec3 litWax = mix(vec3(0.56, 0.30, 0.07), vec3(1.18, 0.72, 0.24), rimGlow);
           vec3 unlitWax = vec3(0.45, 0.36, 0.22) * (uEnvStrength * 1.25);
 
-          float flameRefl = pow(max(0.0, dot(N, H)), 88.0) * 2.6 + pow(max(0.0, dot(N, H)), 14.0) * 0.35;
+          float flameRefl = pow(max(0.0, dot(N, H)), 92.0) * 2.8 + pow(max(0.0, dot(N, H)), 14.0) * 0.36;
           vec3 col = mix(unlitWax, litWax * (0.65 + 0.35 * max(0.0, dot(N, L))) + vec3(1.55, 1.05, 0.45) * flameRefl * uPoolGain, uLitLevel);
           col = mix(col, vec3(0.04, 0.03, 0.025), wickHole * 0.88);
 
@@ -292,7 +352,6 @@ export class CandleSystem {
 
           float gap = smoothstep(0.02, 0.11, h);
           vec3 blueBase = vec3(0.14, 0.40, 1.22) * (1.0 - smoothstep(0.06, 0.25, h));
-          // High-dynamic-range core drives UnrealBloomPass gently
           vec3 hotCore = vec3(2.25, 1.72, 0.88) * smoothstep(0.15, 0.42, h) * (1.0 - smoothstep(0.68, 0.98, h));
           vec3 orangeTip = vec3(1.55, 0.62, 0.12) * smoothstep(0.44, 0.85, h) * (1.0 - smoothstep(0.84, 1.0, h));
 
@@ -308,7 +367,7 @@ export class CandleSystem {
     });
   }
 
-  _buildCandle(altarGroup, brassMat, sharedCandleGeo, innerFlameGeo, outerFlameGeo, smokeTex, trayWaxMat, xPos, phase) {
+  _buildCandle(altarGroup, brassMat, sharedCandleGeo, sharedWickGeo, innerFlameGeo, outerFlameGeo, smokeTex, trayWaxMat, xPos, phase) {
     const root = new THREE.Group();
     root.position.set(xPos, CHAPEL_DIMS.ALTAR_TOP_Y, 0.22);
     altarGroup.add(root);
@@ -342,18 +401,20 @@ export class CandleSystem {
     body.receiveShadow = true;
     root.add(body);
 
+    // 凹陷熔池内的液态蜡面
     const poolMat = this._createMeltPoolMaterial(phase);
-    const pool = new THREE.Mesh(new THREE.CircleGeometry(0.0195, 28), poolMat);
+    const pool = new THREE.Mesh(new THREE.CircleGeometry(0.0166, 28), poolMat);
     pool.rotation.x = -Math.PI / 2;
     root.add(pool);
 
     const wickMat = new THREE.MeshStandardMaterial({
       color: '#1b1512',
       emissive: '#a82c08',
-      emissiveIntensity: 0.16,
+      emissiveIntensity: 0.18,
       roughness: 0.92
     });
-    const wick = new THREE.Mesh(new THREE.CylinderGeometry(0.0017, 0.0022, 0.013, 10), wickMat);
+    const wick = new THREE.Mesh(sharedWickGeo, wickMat);
+    wick.rotation.y = phase * 2.1;
     root.add(wick);
 
     const innerFlameMat = this._createFlameLayerMaterial(phase, false);
@@ -396,17 +457,39 @@ export class CandleSystem {
     };
   }
 
+  setQuality(mode) {
+    this.qualityMode = mode;
+    this.candles.forEach((c, idx) => {
+      if (mode === 'high') {
+        c.light.castShadow = true;
+        c.light.shadow.mapSize.set(1024, 1024);
+      } else if (mode === 'medium') {
+        c.light.castShadow = idx === 0;
+        c.light.shadow.mapSize.set(512, 512);
+      } else {
+        c.light.castShadow = false;
+      }
+      if (c.light.shadow.map) {
+        c.light.shadow.map.dispose();
+        c.light.shadow.map = null;
+      }
+    });
+  }
+
   syncSingle(c) {
-    c.height = THREE.MathUtils.clamp(c.height, MIN_CANDLE_H, 0.68);
+    c.height = THREE.MathUtils.clamp(c.height, MIN_CANDLE_H, MAX_CANDLE_H);
     const bp = THREE.MathUtils.clamp((INITIAL_CANDLE_H - c.height) / (INITIAL_CANDLE_H - MIN_CANDLE_H), 0, 1);
+    const topY = c.trayTop + c.height;
+
+    c.waxMat.uniforms.uCandleHeight.value = c.height;
     c.waxMat.uniforms.uBurnProgress.value = bp;
-    c.body.scale.set(1, c.height, 1);
-    c.body.position.y = c.trayTop + c.height * 0.5;
-    c.pool.position.y = c.trayTop + c.height - 0.0015;
-    c.wick.position.y = c.trayTop + c.height + 0.0035;
-    c.innerFlame.position.set(0, c.trayTop + c.height + 0.007, 0);
-    c.outerFlame.position.set(0, c.trayTop + c.height + 0.007, 0);
-    c.light.position.set(0, c.trayTop + c.height + 0.042, 0.015);
+    // 顶部锚定在 topY，底部由着色器在 -c.height 处平滑截断，蜡泪绝不被压扁
+    c.body.position.y = topY;
+    c.pool.position.y = topY - 0.0115;
+    c.wick.position.y = topY - 0.001;
+    c.innerFlame.position.set(0, topY + 0.006, 0);
+    c.outerFlame.position.set(0, topY + 0.006, 0);
+    c.light.position.set(0, topY + 0.040, 0.015);
 
     const spread = 0.58 + bp * 0.72;
     const thick = 0.4 + bp * 1.45;
@@ -414,7 +497,7 @@ export class CandleSystem {
 
     const worldFlame = new THREE.Vector3();
     c.innerFlame.getWorldPosition(worldFlame);
-    worldFlame.y += 0.026;
+    worldFlame.y += 0.024;
     c.waxMat.uniforms.uFlamePos.value.copy(worldFlame);
     c.poolMat.uniforms.uFlamePos.value.copy(worldFlame);
   }
@@ -469,7 +552,7 @@ export class CandleSystem {
       const t = elapsed + c.phase;
       const swayX = Math.sin(t * 2.4) * 0.008 * (0.35 + w);
       const swayZ = Math.cos(t * 2.0) * 0.007 * (0.35 + w);
-      c.light.position.set(swayX, c.trayTop + c.height + 0.042, 0.015 + swayZ);
+      c.light.position.set(swayX, c.trayTop + c.height + 0.040, 0.015 + swayZ);
 
       const flicker = 1.0 + Math.sin(t * 5.2) * 0.065 + Math.cos(t * 12.1) * 0.028 + Math.sin(t * 19.3) * 0.012;
       const burnScale = 0.88 + 0.12 * (c.height / INITIAL_CANDLE_H);
@@ -495,7 +578,7 @@ export class CandleSystem {
           item.life = item.maxLife;
           item.vx = (Math.random() - 0.5) * 0.012;
           item.vz = (Math.random() - 0.5) * 0.012;
-          item.sprite.position.set(0, c.trayTop + c.height + 0.012, 0);
+          item.sprite.position.set(0, c.trayTop + c.height + 0.010, 0);
         } else {
           item.sprite.material.opacity = 0;
         }

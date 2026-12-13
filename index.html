@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Chapel Beeswax Candle · 礼拜堂长蜂蜡烛</title>
+  <title>Hilda's Personal Chapel</title>
   <link rel="stylesheet" href="./css/style.css" />
   <script type="importmap">
     {
@@ -162,6 +162,14 @@
       <label><span data-i18n="lbl_bloom">高光柔晕 (Bloom)</span><span id="bloomVal">0.36</span></label>
       <input id="bloomSlider" type="range" min="0.00" max="0.85" step="0.02" value="0.36" />
     </div>
+    <div class="ctrl" style="margin-top:9px;">
+      <label><span data-i18n="lbl_quality">渲染画质档位</span></label>
+      <div class="row-btns" id="qualityBar" style="margin-bottom:0;">
+        <button data-quality="high" class="active" data-i18n="q_high">高（双阴影）</button>
+        <button data-quality="medium" data-i18n="q_med">中（单阴影）</button>
+        <button data-quality="low" data-i18n="q_low">低（流畅）</button>
+      </div>
+    </div>
   </div>
 
   <!-- Popover 5: Soundscape -->
@@ -188,6 +196,7 @@
   </div>
 
   <div class="info-foot" id="statusBox"></div>
+  <div class="dev-credit">Hilda Xiao</div>
 
   <script type="module" src="./src/main.js"></script>
 </body>

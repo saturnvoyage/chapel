@@ -143,6 +143,7 @@ export class AtmosphereController {
 
     this.scene.background.copy(bgCol);
     this.sceneFog.color.copy(bgCol);
+    this.scene.environmentIntensity = THREE.MathUtils.clamp(0.32 + hemiInt * 0.95, 0.22, 1.15);
 
     this.candleUniforms.uEnvColor.value.copy(skyCol);
     this.candleUniforms.uEnvStrength.value = hemiInt;

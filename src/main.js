@@ -5,6 +5,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
+import { createChapelEnvMap } from './envmap.js';
 import { buildChapel } from './chapel.js';
 import { CandleSystem } from './candle.js';
 import { AtmosphereController } from './atmosphere.js';
@@ -24,6 +25,8 @@ container.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#040406');
+scene.environment = createChapelEnvMap(renderer);
+scene.environmentIntensity = 0.42;
 const sceneFog = new THREE.FogExp2('#040406', 0.015);
 scene.fog = sceneFog;
 
@@ -41,25 +44,46 @@ controls.maxAzimuthAngle = Infinity;
 controls.minPolarAngle = 0.06;
 controls.maxPolarAngle = Math.PI - 0.06;
 
-// Stage 3 Post-processing: high-threshold gentle Bloom + AgX OutputPass
 const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
 
 const bloomPass = new UnrealBloomPass(
   new THREE.Vector2(window.innerWidth, window.innerHeight),
-  0.36, // subtle halo strength
-  0.45, // soft radius
-  1.12  // high threshold: only flame core & sharp gold/brass highlights bloom
+  0.36,
+  0.45,
+  1.12
 );
 composer.addPass(bloomPass);
 composer.addPass(new OutputPass());
 
-// Assemble modular scene systems
 const chapel = buildChapel(scene);
 const candleSys = new CandleSystem(scene, chapel.altarGroup, chapel.brassMat);
 const atmosphere = new AtmosphereController(scene, sceneFog, chapel, candleSys.sharedUniforms);
 const audioEngine = new ChapelAudioEngine();
-const ui = setupUI({ camera, controls, chapel, candleSys, atmosphere, audioEngine, bloomPass });
+
+let useComposer = true;
+function setQualityMode(mode) {
+  candleSys.setQuality(mode);
+  if (mode === 'high') {
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    useComposer = true;
+  } else if (mode === 'medium') {
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+    renderer.shadowMap.enabled = true;
+    useComposer = true;
+  } else {
+    renderer.setPixelRatio(1);
+    renderer.shadowMap.enabled = false;
+    useComposer = false;
+  }
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  renderer.setSize(w, h);
+  composer.setSize(w, h);
+}
+
+const ui = setupUI({ camera, controls, chapel, candleSys, atmosphere, audioEngine, bloomPass, setQualityMode });
 
 const clock = new THREE.Clock();
 
@@ -76,7 +100,11 @@ function animate() {
   ui.update(dt, heightChanged);
 
   controls.update();
-  composer.render();
+  if (useComposer) {
+    composer.render();
+  } else {
+    renderer.render(scene, camera);
+  }
 }
 
 window.addEventListener('resize', () => {
