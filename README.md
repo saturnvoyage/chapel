@@ -1,10 +1,13 @@
-# Hilda's Personal Chapel
+# Hilda's Personal Chapel 
 
 **Author:** Hilda Xiao  
 **License:** MIT License  
 **Last Updated:** 13 Dec 2026  
+**Link:** https://saturnvoyage.github.io/chapel/
 
 A modular, zero-bundler WebGL2 / Three.js scene of symmetrical natural beeswax altar candles inside a small stone Catholic chapel (`8.0 m × 20.0 m × 5.4 m` ribbed Gothic vault), built for direct deployment on **GitHub Pages**.
+
+
 
 ## Project Structure
 
@@ -38,12 +41,6 @@ python3 -m http.server 8000
 ```
 
 Then open `http://localhost:8000`.
-
-## Deploying to GitHub Pages
-
-1. Push the contents of `chapel-beeswax-candle/` to your `<username>.github.io` repository (or a dedicated repository).
-2. In GitHub repository **Settings → Pages**, set **Source** to `Deploy from a branch` and select `main` / `/ (root)`.
-3. No Node.js build pipeline or bundler is required; Three.js `0.170.0` is loaded via ES module `importmap` from jsDelivr CDN.
 
 ## License
 
