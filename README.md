@@ -1,6 +1,8 @@
 # Hilda's Personal Chapel
 
-*Quam dilecta tabernacula tua, Domine virtutum!* — “How lovely is your dwelling place, O Lord of hosts!” (Psalm 84:1).
+*Quam dilecta tabernacula tua, Domine virtutum!* 
+
+“How lovely is your dwelling place, O Lord of hosts!” (Psalm 84:1).
 
 A modular, zero-bundler WebGL2 / Three.js scene of symmetrical natural beeswax altar candles inside a small stone Catholic chapel (`5.8 m × 13.2 m × 4.75 m` ribbed Gothic vault), built for direct deployment on GitHub Pages.
 
@@ -8,7 +10,9 @@ Live Site: https://saturnvoyage.github.io/chapel/
 
 **Credits & License**
 
-Created and maintained by **Hilda Xiao** with the help of Google Gemini. Released under the MIT License.
+Created and maintained by **Hilda Xiao** with the help of Google Gemini. 
+
+Released under the MIT License.
 
 Last Updated: 13 Dec 2026
 
