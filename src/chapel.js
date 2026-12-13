@@ -12,23 +12,23 @@ import {
   createPanelTexture
 } from './textures.js';
 
+// Intimate Personal Chapel / Oratory proportions (5.8 m × 13.2 m × 4.75 m, 3 Gothic bays)
 export const CHAPEL_DIMS = {
-  ROOM_HALF_W: 4.00,
-  ROOM_BACK_Z: -10.00,
-  ROOM_ENTRY_Z: 10.00,
-  SPRING_Y: 3.10,
-  APEX_Y: 5.40,
-  ALTAR_Z: -8.35,
+  ROOM_HALF_W: 2.90,
+  ROOM_BACK_Z: -6.60,
+  ROOM_ENTRY_Z: 6.60,
+  SPRING_Y: 2.75,
+  APEX_Y: 4.75,
+  ALTAR_Z: -5.25,
   ALTAR_TOP_Y: 0.97,
   CANDLE_X: 0.72
 };
 
-// Bake subtle architectural ambient occlusion into vertex colors (zero runtime GPU cost)
 function applyVertexAO(geo, aoFn) {
   const pos = geo.attributes.position;
   const colors = new Float32Array(pos.count * 3);
   for (let i = 0; i < pos.count; i++) {
-    const ao = THREE.MathUtils.clamp(aoFn(pos.getX(i), pos.getY(i), pos.getZ(i)), 0.32, 1.0);
+    const ao = THREE.MathUtils.clamp(aoFn(pos.getX(i), pos.getY(i), pos.getZ(i)), 0.38, 1.0);
     colors[i * 3] = ao;
     colors[i * 3 + 1] = ao;
     colors[i * 3 + 2] = ao;
@@ -37,8 +37,7 @@ function applyVertexAO(geo, aoFn) {
   return geo;
 }
 
-// Compute planar world-scale UVs for ExtrudeGeometry so stone/wood never stretches
-function applyPlanarUVs(geo, scaleU = 0.35, scaleV = 0.35) {
+function applyPlanarUVs(geo, scaleU = 0.25, scaleV = 0.25) {
   const pos = geo.attributes.position;
   const norm = geo.attributes.normal;
   const uv = geo.attributes.uv;
@@ -61,7 +60,6 @@ function applyPlanarUVs(geo, scaleU = 0.35, scaleV = 0.35) {
   return geo;
 }
 
-// Helper: pointed Gothic arch Path / Shape points
 function makePointedArchPoints(halfW, rectH, apexY, segs = 14) {
   const pts = [];
   pts.push(new THREE.Vector2(-halfW, 0));
@@ -84,72 +82,89 @@ function makePointedArchPoints(halfW, rectH, apexY, segs = 14) {
 
 export function buildChapel(scene) {
   const { ROOM_HALF_W, ROOM_BACK_Z, ROOM_ENTRY_Z, SPRING_Y, APEX_Y, ALTAR_Z, ALTAR_TOP_Y } = CHAPEL_DIMS;
+  const ROOM_LEN = ROOM_ENTRY_Z - ROOM_BACK_Z; // 13.2 m
 
-  // --- Materials (Hybrid PBR with Stage 1 Procedural Fallbacks + Vertex AO) ---
+  // --- Materials (Softened AO, balanced limestone tone, warm aged oak patina) ---
   const wallMat = new THREE.MeshStandardMaterial({
+    color: '#d4cdc0',
     roughness: 1.0,
     metalness: 0.02,
-    normalScale: new THREE.Vector2(1.05, 1.05),
-    aoMapIntensity: 0.78,
+    normalScale: new THREE.Vector2(0.62, 0.62),
+    aoMapIntensity: 0.34,
     vertexColors: true
   });
   loadPBRMaterialSet('stone_wall', wallMat, (rep) => createStoneWallPBR(rep), [1.0, 1.0]);
 
+  // Vault uses 1x1 repeat on material so geometry UVs directly control real stone block scale
   const vaultMat = new THREE.MeshStandardMaterial({
+    color: '#cfc7b9',
     roughness: 1.0,
     metalness: 0.02,
-    normalScale: new THREE.Vector2(0.88, 0.88),
-    aoMapIntensity: 0.72,
+    normalScale: new THREE.Vector2(0.55, 0.55),
+    aoMapIntensity: 0.32,
     side: THREE.DoubleSide,
     vertexColors: true
   });
-  loadPBRMaterialSet('stone_wall', vaultMat, (rep) => createStoneWallPBR(rep), [4.0, 6.5]);
+  loadPBRMaterialSet('stone_wall', vaultMat, (rep) => createStoneWallPBR(rep), [1.0, 1.0]);
 
   const trimStoneMat = new THREE.MeshStandardMaterial({
-    color: '#ded3bf',
+    color: '#c9beaa',
     roughness: 1.0,
     metalness: 0.02,
-    normalScale: new THREE.Vector2(0.68, 0.68)
+    normalScale: new THREE.Vector2(0.82, 0.82)
   });
   loadPBRMaterialSet('carved_limestone', trimStoneMat, (rep) => createCarvedLimestonePBR(rep), [1.6, 1.6]);
 
   const carvedDarkStoneMat = new THREE.MeshStandardMaterial({
-    color: '#bfb39c',
+    color: '#9c917e',
     roughness: 1.0,
     metalness: 0.02,
-    normalScale: new THREE.Vector2(0.78, 0.78)
+    normalScale: new THREE.Vector2(0.88, 0.88)
   });
   loadPBRMaterialSet('carved_limestone', carvedDarkStoneMat, (rep) => createCarvedLimestonePBR(rep), [1.8, 1.8]);
 
+  // Deeply shadowed recessed stone for reredos niche backplates
+  const nicheBackStoneMat = new THREE.MeshStandardMaterial({
+    color: '#635b4e',
+    roughness: 1.0,
+    metalness: 0.02,
+    normalScale: new THREE.Vector2(0.85, 0.85)
+  });
+  loadPBRMaterialSet('carved_limestone', nicheBackStoneMat, (rep) => createCarvedLimestonePBR(rep), [1.6, 1.6]);
+
   const floorMat = new THREE.MeshStandardMaterial({
+    color: '#c8c0b2',
     roughness: 1.0,
     metalness: 0.04,
-    normalScale: new THREE.Vector2(0.95, 0.95),
-    aoMapIntensity: 0.80,
+    normalScale: new THREE.Vector2(0.58, 0.58),
+    aoMapIntensity: 0.36,
     vertexColors: true
   });
-  loadPBRMaterialSet('flagstone_floor', floorMat, (rep) => createFlagstoneFloorPBR(rep), [3.2, 7.6]);
+  loadPBRMaterialSet('flagstone_floor', floorMat, (rep) => createFlagstoneFloorPBR(rep), [2.2, 4.8]);
 
+  // Warm chestnut-oak patina tint + slightly lower roughness so edges catch candlelight sheen
   const darkWoodMat = new THREE.MeshStandardMaterial({
-    roughness: 1.0,
-    metalness: 0.04,
+    color: '#bc8e64',
+    roughness: 0.84,
+    metalness: 0.05,
     normalScale: new THREE.Vector2(0.75, 0.75),
-    aoMapIntensity: 0.68
+    aoMapIntensity: 0.42
   });
-  loadPBRMaterialSet('aged_oak', darkWoodMat, (rep) => createAgedOakPBR(rep), [1.4, 1.4]);
+  loadPBRMaterialSet('aged_oak', darkWoodMat, (rep) => createAgedOakPBR(rep), [1.3, 1.3]);
 
   const oakDoorMat = new THREE.MeshStandardMaterial({
-    roughness: 1.0,
+    color: '#b4865e',
+    roughness: 0.86,
     metalness: 0.06,
-    normalScale: new THREE.Vector2(0.95, 0.95),
-    aoMapIntensity: 0.75
+    normalScale: new THREE.Vector2(0.90, 0.90),
+    aoMapIntensity: 0.48
   });
   loadPBRMaterialSet('aged_oak', oakDoorMat, (rep) => createAgedOakPBR(rep), [1.0, 1.4]);
 
   const wroughtIronMat = new THREE.MeshStandardMaterial({
     color: '#1b1a18',
-    roughness: 0.56,
-    metalness: 0.86
+    roughness: 0.52,
+    metalness: 0.88
   });
 
   const brassMat = new THREE.MeshStandardMaterial({
@@ -160,7 +175,7 @@ export function buildChapel(scene) {
   loadPBRMaterialSet('antique_brass', brassMat, (rep) => createAntiqueBrassPBR(rep), [1.0, 1.0]);
 
   const statueMat = new THREE.MeshStandardMaterial({
-    color: '#dfd5c0',
+    color: '#d8ceba',
     roughness: 1.0,
     metalness: 0.02,
     normalScale: new THREE.Vector2(0.45, 0.45)
@@ -168,37 +183,42 @@ export function buildChapel(scene) {
   loadPBRMaterialSet('carved_limestone', statueMat, (rep) => createCarvedLimestonePBR(rep), [1.5, 1.5], { useAlbedo: false });
 
   const cushionMat = new THREE.MeshStandardMaterial({
-    color: '#5a3d28',
-    roughness: 0.88,
+    color: '#63412a',
+    roughness: 0.86,
     metalness: 0.02
+  });
+
+  const recessDarkMat = new THREE.MeshStandardMaterial({
+    color: '#181512',
+    roughness: 0.95
   });
 
   const chapelGroup = new THREE.Group();
   scene.add(chapelGroup);
 
-  // --- 1. Flagstone Floor with Corner & Wall-Base Architectural AO ---
-  const floorGeo = new THREE.PlaneGeometry(8.4, 20.4, 24, 48);
+  // --- 1. Flagstone Floor with Subtle Corner & Baseboard AO ---
+  const floorGeo = new THREE.PlaneGeometry(ROOM_HALF_W * 2 + 0.4, ROOM_LEN + 0.4, 22, 40);
   floorGeo.rotateX(-Math.PI / 2);
   applyVertexAO(floorGeo, (x, _y, z) => {
     const distWallX = Math.max(0, ROOM_HALF_W - Math.abs(x));
-    const distWallZ = Math.max(0, 10.0 - Math.abs(z));
-    const wallAO = THREE.MathUtils.smoothstep(distWallX, 0.0, 1.05) * 0.28 + 0.72;
-    const endAO = THREE.MathUtils.smoothstep(distWallZ, 0.0, 1.15) * 0.24 + 0.76;
+    const distWallZ = Math.max(0, ROOM_ENTRY_Z - Math.abs(z));
+    const wallAO = THREE.MathUtils.smoothstep(distWallX, 0.0, 0.95) * 0.24 + 0.76;
+    const endAO = THREE.MathUtils.smoothstep(distWallZ, 0.0, 1.0) * 0.20 + 0.80;
     return wallAO * endAO;
   });
   const floor = new THREE.Mesh(floorGeo, floorMat);
   floor.receiveShadow = true;
   chapelGroup.add(floor);
 
-  // --- 2. End Walls (Altar & Entry) with Vertex Baseboard/Vault AO ---
+  // --- 2. End Walls (Altar & Entry) ---
   function createEndWallMesh(zPos) {
-    const wGeo = new THREE.BoxGeometry(8.6, APEX_Y + 0.45, 0.34, 18, 14, 1);
-    applyPlanarUVs(wGeo, 0.34, 0.34);
+    const wGeo = new THREE.BoxGeometry(ROOM_HALF_W * 2 + 0.6, APEX_Y + 0.45, 0.34, 16, 14, 1);
+    applyPlanarUVs(wGeo, 0.24, 0.24);
     applyVertexAO(wGeo, (x, y, _z) => {
       const worldY = y + (APEX_Y + 0.45) * 0.5;
-      const floorAO = THREE.MathUtils.smoothstep(worldY, 0.0, 0.75) * 0.24 + 0.76;
-      const sideAO = THREE.MathUtils.smoothstep(ROOM_HALF_W - Math.abs(x), 0.0, 0.85) * 0.22 + 0.78;
-      const topAO = THREE.MathUtils.smoothstep(APEX_Y - worldY, 0.0, 0.9) * 0.16 + 0.84;
+      const floorAO = THREE.MathUtils.smoothstep(worldY, 0.0, 0.65) * 0.20 + 0.80;
+      const sideAO = THREE.MathUtils.smoothstep(ROOM_HALF_W - Math.abs(x), 0.0, 0.75) * 0.20 + 0.80;
+      const topAO = THREE.MathUtils.smoothstep(APEX_Y - worldY, 0.0, 0.85) * 0.14 + 0.86;
       return floorAO * sideAO * topAO;
     });
     const m = new THREE.Mesh(wGeo, wallMat);
@@ -210,30 +230,29 @@ export function buildChapel(scene) {
   chapelGroup.add(createEndWallMesh(ROOM_BACK_Z - 0.17));
   chapelGroup.add(createEndWallMesh(ROOM_ENTRY_Z + 0.17));
 
-  // Stone baseboard plinth along end walls
   for (const zPlinth of [ROOM_BACK_Z + 0.04, ROOM_ENTRY_Z - 0.04]) {
-    const basePlinth = new THREE.Mesh(new THREE.BoxGeometry(8.1, 0.16, 0.08), trimStoneMat);
-    basePlinth.position.set(0, 0.08, zPlinth);
+    const basePlinth = new THREE.Mesh(new THREE.BoxGeometry(ROOM_HALF_W * 2 + 0.1, 0.15, 0.08), trimStoneMat);
+    basePlinth.position.set(0, 0.075, zPlinth);
     basePlinth.receiveShadow = true;
     chapelGroup.add(basePlinth);
   }
 
-  // --- 3. Deeply Recessed Side Walls with True Pointed-Arch Lancet Cutouts ---
-  const WINDOW_ZS = [-7.2, -2.4, 2.4, 7.2];
-  const WALL_THICK = 0.56;
+  // --- 3. Deeply Recessed Side Walls with True Pointed-Arch Lancet Cutouts (3 Bays) ---
+  const WINDOW_ZS = [-4.2, 0.0, 4.2];
+  const WALL_THICK = 0.42;
   const WALL_H = SPRING_Y + 0.35;
-  const WIN_OUTER_HALF_W = 0.54;
-  const WIN_SILL_Y = 1.24;
-  const WIN_RECT_H = 1.18; // arch spring relative to sill -> 2.42m
-  const WIN_ARCH_H = 1.88; // arch apex relative to sill -> 3.12m
+  const WIN_OUTER_HALF_W = 0.48;
+  const WIN_SILL_Y = 1.18;
+  const WIN_RECT_H = 1.02;
+  const WIN_ARCH_H = 1.66;
 
   function buildSideWallWithWindows(sideSign) {
-    // Shape in 2D: X = world Z (-10.3 to +10.3), Y = world Y (0 to WALL_H)
+    const halfLen = ROOM_ENTRY_Z + 0.3;
     const wallShape = new THREE.Shape();
-    wallShape.moveTo(-10.3, 0);
-    wallShape.lineTo(10.3, 0);
-    wallShape.lineTo(10.3, WALL_H);
-    wallShape.lineTo(-10.3, WALL_H);
+    wallShape.moveTo(-halfLen, 0);
+    wallShape.lineTo(halfLen, 0);
+    wallShape.lineTo(halfLen, WALL_H);
+    wallShape.lineTo(-halfLen, WALL_H);
     wallShape.closePath();
 
     for (const zWin of WINDOW_ZS) {
@@ -252,24 +271,21 @@ export function buildChapel(scene) {
       bevelEnabled: false,
       curveSegments: 12
     });
-    // Map shape X->Z, Y->Y, extrude Z->outward X
     if (sideSign < 0) {
-      // Left wall: inner face at x = -ROOM_HALF_W, extends to -ROOM_HALF_W - WALL_THICK
       wallGeo.rotateY(-Math.PI / 2);
       wallGeo.translate(-ROOM_HALF_W, 0, 0);
     } else {
-      // Right wall: inner face at x = +ROOM_HALF_W, extends to +ROOM_HALF_W + WALL_THICK
       wallGeo.rotateY(Math.PI / 2);
       wallGeo.translate(ROOM_HALF_W, 0, 0);
     }
     wallGeo.computeVertexNormals();
-    applyPlanarUVs(wallGeo, 0.34, 0.34);
+    applyPlanarUVs(wallGeo, 0.24, 0.24);
     applyVertexAO(wallGeo, (x, y, z) => {
-      const floorAO = THREE.MathUtils.smoothstep(y, 0.0, 0.65) * 0.24 + 0.76;
-      const topAO = THREE.MathUtils.smoothstep(WALL_H - y, 0.0, 0.65) * 0.18 + 0.82;
-      const endAO = THREE.MathUtils.smoothstep(10.0 - Math.abs(z), 0.0, 0.9) * 0.20 + 0.80;
+      const floorAO = THREE.MathUtils.smoothstep(y, 0.0, 0.60) * 0.20 + 0.80;
+      const topAO = THREE.MathUtils.smoothstep(WALL_H - y, 0.0, 0.55) * 0.16 + 0.84;
+      const endAO = THREE.MathUtils.smoothstep(ROOM_ENTRY_Z - Math.abs(z), 0.0, 0.85) * 0.18 + 0.82;
       const depthIntoWall = Math.max(0, Math.abs(x) - ROOM_HALF_W);
-      const revealAO = 1.0 - THREE.MathUtils.smoothstep(depthIntoWall, 0.0, WALL_THICK) * 0.14;
+      const revealAO = 1.0 - THREE.MathUtils.smoothstep(depthIntoWall, 0.0, WALL_THICK) * 0.12;
       return floorAO * topAO * endAO * revealAO;
     });
 
@@ -278,9 +294,8 @@ export function buildChapel(scene) {
     wallMesh.receiveShadow = true;
     chapelGroup.add(wallMesh);
 
-    // Molded stone baseboard along side wall
-    const plinth = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.16, 20.1), trimStoneMat);
-    plinth.position.set(sideSign * (ROOM_HALF_W - 0.04), 0.08, 0);
+    const plinth = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.15, ROOM_LEN + 0.1), trimStoneMat);
+    plinth.position.set(sideSign * (ROOM_HALF_W - 0.04), 0.075, 0);
     plinth.receiveShadow = true;
     chapelGroup.add(plinth);
   }
@@ -288,9 +303,9 @@ export function buildChapel(scene) {
   buildSideWallWithWindows(-1);
   buildSideWallWithWindows(1);
 
-  // --- 4. Quadripartite Gothic Ribbed Vault with Compound Molded Ribs & Shafts ---
-  const segU = 40;
-  const segV = 56;
+  // --- 4. Quadripartite Gothic Ribbed Vault (Fixed Natural Stone UV Scale) ---
+  const segU = 36;
+  const segV = 48;
   const vGeo = new THREE.BufferGeometry();
   const positions = [];
   const uvs = [];
@@ -305,7 +320,8 @@ export function buildChapel(scene) {
       const x = s * ROOM_HALF_W;
       const y = SPRING_Y + (APEX_Y - SPRING_Y) * Math.pow(1 - Math.pow(Math.abs(s), 1.45), 0.72);
       positions.push(x, y, z);
-      uvs.push(u * 3.0, v * 6.0);
+      // Matches wall masonry block scale (~0.24 tiles/m over ~7.5m arch arc × 13.2m length)
+      uvs.push(u * 2.1, v * 3.3);
     }
   }
   for (let iv = 0; iv < segV; iv++) {
@@ -322,94 +338,88 @@ export function buildChapel(scene) {
   vGeo.setIndex(indices);
   vGeo.computeVertexNormals();
   applyVertexAO(vGeo, (x, _y, z) => {
-    const springAO = THREE.MathUtils.smoothstep(ROOM_HALF_W - Math.abs(x), 0.0, 1.1) * 0.30 + 0.70;
-    const endAO = THREE.MathUtils.smoothstep(10.0 - Math.abs(z), 0.0, 1.0) * 0.20 + 0.80;
+    const springAO = THREE.MathUtils.smoothstep(ROOM_HALF_W - Math.abs(x), 0.0, 0.95) * 0.28 + 0.72;
+    const endAO = THREE.MathUtils.smoothstep(ROOM_ENTRY_Z - Math.abs(z), 0.0, 0.90) * 0.18 + 0.82;
     return springAO * endAO;
   });
   const vaultMesh = new THREE.Mesh(vGeo, vaultMat);
   vaultMesh.receiveShadow = true;
   chapelGroup.add(vaultMesh);
 
-  // Helper: compound 3-roll Gothic stone rib along a curve
-  function addCompoundRib(curve, radius = 0.075, segs = 32) {
+  function addCompoundRib(curve, radius = 0.068, segs = 30) {
     const mainRib = new THREE.Mesh(new THREE.TubeGeometry(curve, segs, radius, 10, false), trimStoneMat);
     mainRib.castShadow = true;
     mainRib.receiveShadow = true;
     chapelGroup.add(mainRib);
 
-    // Subtle flanking chamfer/roll moldings
     for (const offsetZ of [-radius * 0.72, radius * 0.72]) {
-      const pts = curve.getPoints(segs).map((pt) => new THREE.Vector3(pt.x, pt.y + radius * 0.32, pt.z + offsetZ));
+      const pts = curve.getPoints(segs).map((pt) => new THREE.Vector3(pt.x, pt.y + radius * 0.30, pt.z + offsetZ));
       const subCurve = new THREE.CatmullRomCurve3(pts);
       const roll = new THREE.Mesh(new THREE.TubeGeometry(subCurve, Math.floor(segs * 0.75), radius * 0.48, 7, false), carvedDarkStoneMat);
       chapelGroup.add(roll);
     }
   }
 
-  // Longitudinal ridge rib along the vault apex
   const ridgeCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0, APEX_Y - 0.04, ROOM_BACK_Z + 0.2),
+    new THREE.Vector3(0, APEX_Y - 0.04, ROOM_BACK_Z + 0.18),
     new THREE.Vector3(0, APEX_Y - 0.04, 0),
-    new THREE.Vector3(0, APEX_Y - 0.04, ROOM_ENTRY_Z - 0.2)
+    new THREE.Vector3(0, APEX_Y - 0.04, ROOM_ENTRY_Z - 0.18)
   ]);
-  chapelGroup.add(new THREE.Mesh(new THREE.TubeGeometry(ridgeCurve, 28, 0.055, 8, false), trimStoneMat));
+  chapelGroup.add(new THREE.Mesh(new THREE.TubeGeometry(ridgeCurve, 24, 0.048, 8, false), trimStoneMat));
 
-  const bayZs = [-9.6, -4.8, 0.0, 4.8, 9.6];
+  // 3 intimate bays
+  const bayZs = [-6.3, -2.1, 2.1, 6.3];
   for (const zb of bayZs) {
-    for (const sx of [-ROOM_HALF_W + 0.14, ROOM_HALF_W - 0.14]) {
+    for (const sx of [-ROOM_HALF_W + 0.13, ROOM_HALF_W - 0.13]) {
       const colGroup = new THREE.Group();
       colGroup.position.set(sx, 0, zb);
 
-      // Stepped octagonal stone plinth base
-      const base1 = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.22, 0.14, 8), trimStoneMat);
-      base1.position.y = 0.07;
+      const base1 = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.20, 0.13, 8), trimStoneMat);
+      base1.position.y = 0.065;
       base1.receiveShadow = true;
       colGroup.add(base1);
 
-      const base2 = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.19, 0.12, 8), carvedDarkStoneMat);
-      base2.position.y = 0.20;
+      const base2 = new THREE.Mesh(new THREE.CylinderGeometry(0.135, 0.17, 0.11, 8), carvedDarkStoneMat);
+      base2.position.y = 0.185;
       colGroup.add(base2);
 
-      // Main engaged column shaft + 2 flanking colonnette shafts
-      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.118, SPRING_Y - 0.36, 16), trimStoneMat);
-      shaft.position.y = 0.26 + (SPRING_Y - 0.36) * 0.5;
+      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.106, SPRING_Y - 0.34, 16), trimStoneMat);
+      shaft.position.y = 0.24 + (SPRING_Y - 0.34) * 0.5;
       shaft.castShadow = true;
       shaft.receiveShadow = true;
       colGroup.add(shaft);
 
       const inwardSign = sx < 0 ? 1 : -1;
-      for (const dz of [-0.085, 0.085]) {
-        const subShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.048, SPRING_Y - 0.36, 10), carvedDarkStoneMat);
-        subShaft.position.set(-inwardSign * 0.02, 0.26 + (SPRING_Y - 0.36) * 0.5, dz);
+      for (const dz of [-0.075, 0.075]) {
+        const subShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.040, 0.043, SPRING_Y - 0.34, 10), carvedDarkStoneMat);
+        subShaft.position.set(-inwardSign * 0.02, 0.24 + (SPRING_Y - 0.34) * 0.5, dz);
         colGroup.add(subShaft);
       }
 
-      // Molded Gothic capital: necking ring, bell, and overhanging octagonal abacus
-      const neck = new THREE.Mesh(new THREE.TorusGeometry(0.115, 0.022, 8, 16), carvedDarkStoneMat);
+      const neck = new THREE.Mesh(new THREE.TorusGeometry(0.105, 0.020, 8, 16), carvedDarkStoneMat);
       neck.rotation.x = Math.PI / 2;
-      neck.position.y = SPRING_Y - 0.22;
+      neck.position.y = SPRING_Y - 0.21;
       colGroup.add(neck);
 
-      const bell = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.115, 0.18, 12), trimStoneMat);
-      bell.position.y = SPRING_Y - 0.12;
+      const bell = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.105, 0.16, 12), trimStoneMat);
+      bell.position.y = SPRING_Y - 0.11;
       colGroup.add(bell);
 
-      const abacus = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.21, 0.07, 8), trimStoneMat);
+      const abacus = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.19, 0.065, 8), trimStoneMat);
       abacus.position.y = SPRING_Y - 0.01;
       colGroup.add(abacus);
 
       chapelGroup.add(colGroup);
     }
 
-    // Transverse compound pointed rib
     const ribPts = [];
-    for (let i = 0; i <= 28; i++) {
-      const s = (i / 28) * 2 - 1;
+    for (let i = 0; i <= 26; i++) {
+      const s = (i / 26) * 2 - 1;
       const x = s * (ROOM_HALF_W - 0.05);
       const y = SPRING_Y + (APEX_Y - SPRING_Y - 0.05) * Math.pow(1 - Math.pow(Math.abs(s), 1.45), 0.72);
       ribPts.push(new THREE.Vector3(x, y, zb));
     }
-    addCompoundRib(new THREE.CatmullRomCurve3(ribPts), 0.078, 32);
+    addCompoundRib(new THREE.CatmullRomCurve3(ribPts), 0.068, 28);
   }
 
   for (let i = 0; i < bayZs.length - 1; i++) {
@@ -417,43 +427,43 @@ export function buildChapel(scene) {
     const z1 = bayZs[i + 1];
     const zMid = (z0 + z1) * 0.5;
     const diagA = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(-ROOM_HALF_W + 0.12, SPRING_Y, z0),
+      new THREE.Vector3(-ROOM_HALF_W + 0.11, SPRING_Y, z0),
       new THREE.Vector3(0, APEX_Y - 0.05, zMid),
-      new THREE.Vector3(ROOM_HALF_W - 0.12, SPRING_Y, z1)
+      new THREE.Vector3(ROOM_HALF_W - 0.11, SPRING_Y, z1)
     ]);
     const diagB = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(ROOM_HALF_W - 0.12, SPRING_Y, z0),
+      new THREE.Vector3(ROOM_HALF_W - 0.11, SPRING_Y, z0),
       new THREE.Vector3(0, APEX_Y - 0.05, zMid),
-      new THREE.Vector3(-ROOM_HALF_W + 0.12, SPRING_Y, z1)
+      new THREE.Vector3(-ROOM_HALF_W + 0.11, SPRING_Y, z1)
     ]);
-    chapelGroup.add(new THREE.Mesh(new THREE.TubeGeometry(diagA, 28, 0.058, 9, false), trimStoneMat));
-    chapelGroup.add(new THREE.Mesh(new THREE.TubeGeometry(diagB, 28, 0.058, 9, false), trimStoneMat));
+    chapelGroup.add(new THREE.Mesh(new THREE.TubeGeometry(diagA, 26, 0.052, 9, false), trimStoneMat));
+    chapelGroup.add(new THREE.Mesh(new THREE.TubeGeometry(diagB, 26, 0.052, 9, false), trimStoneMat));
 
-    // Carved foliate vault boss at apex
     const bossGroup = new THREE.Group();
-    bossGroup.position.set(0, APEX_Y - 0.06, zMid);
-    const bossCore = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.12, 0.10, 12), trimStoneMat);
+    bossGroup.position.set(0, APEX_Y - 0.055, zMid);
+    const bossCore = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.11, 0.09, 12), trimStoneMat);
     bossGroup.add(bossCore);
     for (let k = 0; k < 6; k++) {
       const a = (k / 6) * Math.PI * 2;
-      const lobe = new THREE.Mesh(new THREE.SphereGeometry(0.052, 8, 8), carvedDarkStoneMat);
+      const lobe = new THREE.Mesh(new THREE.SphereGeometry(0.046, 8, 8), carvedDarkStoneMat);
       lobe.scale.set(1.1, 0.55, 1.1);
-      lobe.position.set(Math.cos(a) * 0.11, -0.04, Math.sin(a) * 0.11);
+      lobe.position.set(Math.cos(a) * 0.095, -0.036, Math.sin(a) * 0.095);
       bossGroup.add(lobe);
     }
     chapelGroup.add(bossGroup);
   }
 
-  // --- 5. Splayed Lancet Window Embrasures, Sloped Sills, Gothic Tracery & Glass ---
+  // --- 5. Fixed Splayed Gothic Lancet Windows (DoubleSide Leaded Glass Clearly Visible) ---
   const windowUniforms = {
     uTime: { value: 0 },
-    uSkyColor: { value: new THREE.Color('#0c1524') },
-    uBrightness: { value: 0.25 },
+    uSkyColor: { value: new THREE.Color('#2d548f') },
+    uBrightness: { value: 0.55 },
     uRain: { value: 0.0 }
   };
 
   const windowGlassMat = new THREE.ShaderMaterial({
     uniforms: windowUniforms,
+    side: THREE.DoubleSide,
     vertexShader: /* glsl */`
       varying vec2 vUv;
       void main() {
@@ -473,21 +483,19 @@ export function buildChapel(scene) {
       }
 
       void main() {
-        // Diamond-leaded quarries
-        vec2 p = vec2(vUv.x * 6.5, vUv.y * 15.0);
+        vec2 p = vec2(vUv.x * 6.5, vUv.y * 14.5);
         float d1 = abs(fract(p.x + p.y) - 0.5);
         float d2 = abs(fract(p.x - p.y) - 0.5);
-        float lead = 1.0 - smoothstep(0.425, 0.468, max(d1, d2));
+        float lead = 1.0 - smoothstep(0.42, 0.468, max(d1, d2));
 
-        // Subtle stained-glass amber/blue accent in upper trefoil tracery zone
-        float topRose = smoothstep(0.74, 0.86, vUv.y);
-        float centerDist = length(vec2((vUv.x - 0.5) * 1.4, (vUv.y - 0.86) * 2.2));
-        vec3 stainedTint = mix(vec3(1.18, 0.88, 0.52), vec3(0.68, 0.82, 1.08), smoothstep(0.14, 0.34, centerDist));
-        vec3 glassTint = mix(vec3(0.95, 0.97, 1.0), stainedTint, topRose * 0.72);
+        // Subtle stained-glass amber/sapphire accent in upper trefoil tracery
+        float topRose = smoothstep(0.72, 0.85, vUv.y);
+        float centerDist = length(vec2((vUv.x - 0.5) * 1.4, (vUv.y - 0.85) * 2.2));
+        vec3 stainedTint = mix(vec3(1.22, 0.88, 0.50), vec3(0.62, 0.82, 1.15), smoothstep(0.14, 0.34, centerDist));
+        vec3 glassTint = mix(vec3(0.92, 0.96, 1.04), stainedTint, topRose * 0.72);
 
-        // Subtle per-quarry glass irregularity
         vec2 qCell = floor(vec2(p.x + p.y, p.x - p.y));
-        float qVar = 0.90 + 0.20 * hash(qCell);
+        float qVar = 0.88 + 0.24 * hash(qCell);
 
         float streak = 0.0;
         if (uRain > 0.01) {
@@ -497,21 +505,20 @@ export function buildChapel(scene) {
           float phase = hash(vec2(colId, 7.1)) * 10.0;
           float yFlow = fract(vUv.y * 3.5 + uTime * speed + phase);
           float drop = smoothstep(0.18, 0.0, abs(colX)) * smoothstep(0.0, 0.22, yFlow) * smoothstep(0.55, 0.20, yFlow);
-          streak = drop * uRain * 0.45;
+          streak = drop * uRain * 0.48;
         }
 
-        float grad = 0.72 + 0.28 * vUv.y;
+        float grad = 0.74 + 0.26 * vUv.y;
         vec3 glassCol = uSkyColor * glassTint * qVar * uBrightness * grad
-                      + vec3(0.48, 0.58, 0.72) * streak * (0.18 + uBrightness * 0.8);
-        vec3 finalCol = mix(vec3(0.03, 0.03, 0.035), glassCol, lead);
+                      + vec3(0.52, 0.65, 0.82) * streak * (0.22 + uBrightness * 0.8);
+        vec3 finalCol = mix(vec3(0.025, 0.025, 0.03), glassCol, lead);
         gl_FragColor = vec4(finalCol, 1.0);
       }
     `
   });
 
-  // Pre-build pointed arch glass shape
   const glassShape = new THREE.Shape();
-  const gPts = makePointedArchPoints(0.48, 1.10, 1.78, 12);
+  const gPts = makePointedArchPoints(WIN_OUTER_HALF_W - 0.02, WIN_RECT_H - 0.02, WIN_ARCH_H - 0.03, 12);
   glassShape.moveTo(gPts[0].x, gPts[0].y);
   for (let i = 1; i < gPts.length; i++) glassShape.lineTo(gPts[i].x, gPts[i].y);
   glassShape.closePath();
@@ -527,87 +534,76 @@ export function buildChapel(scene) {
 
   for (const sideSign of [-1, 1]) {
     const innerX = sideSign * ROOM_HALF_W;
-    const glassX = sideSign * (ROOM_HALF_W + WALL_THICK - 0.08);
-
     for (const zWin of WINDOW_ZS) {
       const winGroup = new THREE.Group();
       winGroup.position.set(innerX, WIN_SILL_Y, zWin);
       if (sideSign > 0) winGroup.rotation.y = Math.PI;
-      // Local space of winGroup: +X points INTO the room (toward center), -X points OUT into wall recess, Z is along wall
-      // Wait: for sideSign = -1, innerX = -4.0, +X is into room, -X is into wall.
-      // For sideSign = +1, rotated PI around Y: +X points into room (-world X), -X points into wall (+world X). Perfect!
 
       // Sloped splayed stone sill catching sky light
-      const sillGeo = new THREE.BoxGeometry(WALL_THICK + 0.08, 0.10, WIN_OUTER_HALF_W * 2.08);
-      const sill = new THREE.Mesh(sillGeo, trimStoneMat);
-      sill.position.set(-WALL_THICK * 0.46, 0.04, 0);
-      sill.rotation.z = -0.26; // slopes downward into the chapel
+      const sill = new THREE.Mesh(
+        new THREE.BoxGeometry(WALL_THICK + 0.04, 0.08, WIN_OUTER_HALF_W * 2.04),
+        trimStoneMat
+      );
+      sill.position.set(-WALL_THICK * 0.44, 0.02, 0);
+      sill.rotation.z = -0.22;
       sill.receiveShadow = true;
-      sill.castShadow = true;
       winGroup.add(sill);
 
-      // Splayed inner stone jambs (angled inward toward glass)
+      // Slim angled stone jambs framing (never blocking) the glass opening
       for (const sSide of [-1, 1]) {
-        const jamb = new THREE.Mesh(new THREE.BoxGeometry(WALL_THICK, WIN_RECT_H + 0.05, 0.12), trimStoneMat);
-        jamb.position.set(-WALL_THICK * 0.48, WIN_RECT_H * 0.5 + 0.04, sSide * (WIN_OUTER_HALF_W - 0.04));
-        jamb.rotation.y = sSide * 0.18;
+        const jamb = new THREE.Mesh(new THREE.BoxGeometry(WALL_THICK * 0.82, WIN_RECT_H + 0.02, 0.055), trimStoneMat);
+        jamb.position.set(-WALL_THICK * 0.42, WIN_RECT_H * 0.5 + 0.02, sSide * (WIN_OUTER_HALF_W - 0.01));
+        jamb.rotation.y = sSide * 0.08;
         jamb.receiveShadow = true;
         winGroup.add(jamb);
       }
 
       // Molded pointed-arch hood molding around inner room opening
-      const hoodPts = makePointedArchPoints(WIN_OUTER_HALF_W + 0.03, WIN_RECT_H, WIN_ARCH_H + 0.04, 14)
-        .map((p) => new THREE.Vector3(0.02, p.y, p.x));
-      const hoodCurve = new THREE.CatmullRomCurve3(hoodPts);
-      const hoodMesh = new THREE.Mesh(new THREE.TubeGeometry(hoodCurve, 32, 0.048, 8, false), trimStoneMat);
+      const hoodPts = makePointedArchPoints(WIN_OUTER_HALF_W + 0.025, WIN_RECT_H, WIN_ARCH_H + 0.03, 14)
+        .map((p) => new THREE.Vector3(0.015, p.y, p.x));
+      const hoodMesh = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(hoodPts), 30, 0.042, 8, false), trimStoneMat);
       hoodMesh.castShadow = true;
       winGroup.add(hoodMesh);
 
-      // Recessed twin-light Gothic stone tracery (at x = -WALL_THICK + 0.12)
-      const traceryX = -WALL_THICK + 0.14;
-      const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.38, 0.055), trimStoneMat);
-      mullion.position.set(traceryX, 0.72, 0);
-      mullion.castShadow = true;
+      // Recessed twin-light Gothic stone tracery (close enough to stay clearly visible from diagonal nave views)
+      const traceryX = -WALL_THICK * 0.68;
+      const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.055, 1.24, 0.048), trimStoneMat);
+      mullion.position.set(traceryX, 0.65, 0);
       winGroup.add(mullion);
 
-      // Two sub-lancet arches + pierced quatrefoil oculus ring at the top
-      for (const subZ of [-0.20, 0.20]) {
-        const subArchPts = makePointedArchPoints(0.20, 0.0, 0.28, 8)
-          .map((p) => new THREE.Vector3(traceryX, 1.18 + p.y, subZ + p.x));
-        const subMesh = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(subArchPts), 16, 0.026, 6, false), trimStoneMat);
-        winGroup.add(subMesh);
+      for (const subZ of [-0.185, 0.185]) {
+        const subArchPts = makePointedArchPoints(0.185, 0.0, 0.25, 8)
+          .map((p) => new THREE.Vector3(traceryX, 1.04 + p.y, subZ + p.x));
+        winGroup.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(subArchPts), 14, 0.022, 6, false), trimStoneMat));
       }
 
-      const oculus = new THREE.Mesh(new THREE.TorusGeometry(0.115, 0.025, 8, 18), trimStoneMat);
+      const oculus = new THREE.Mesh(new THREE.TorusGeometry(0.098, 0.022, 8, 16), trimStoneMat);
       oculus.rotation.y = Math.PI / 2;
-      oculus.position.set(traceryX, 1.54, 0);
+      oculus.position.set(traceryX, 1.36, 0);
       winGroup.add(oculus);
 
-      // Recessed leaded diamond-lattice glass pane
+      // Recessed DoubleSide diamond-leaded glass pane directly behind tracery
       const pane = new THREE.Mesh(glassGeo, windowGlassMat);
-      pane.position.set(-WALL_THICK + 0.08, 0.04, 0);
+      pane.position.set(traceryX - 0.045, 0.02, 0);
       pane.rotation.y = Math.PI / 2;
       winGroup.add(pane);
 
-      // Small recessed stone wall niche (piscina/credence detail below window, matching chapel_env.webp)
-      const nicheFrame = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.34, 0.28), carvedDarkStoneMat);
-      nicheFrame.position.set(-0.01, -0.58, 0);
+      // Small recessed stone credence niche below window
+      const nicheFrame = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.30, 0.24), carvedDarkStoneMat);
+      nicheFrame.position.set(-0.01, -0.54, 0);
       winGroup.add(nicheFrame);
-      const nicheDark = new THREE.Mesh(
-        new THREE.BoxGeometry(0.07, 0.26, 0.20),
-        new THREE.MeshStandardMaterial({ color: '#1b1815', roughness: 0.95 })
-      );
-      nicheDark.position.set(-0.005, -0.58, 0);
+      const nicheDark = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.22, 0.17), recessDarkMat);
+      nicheDark.position.set(-0.005, -0.54, 0);
       winGroup.add(nicheDark);
 
       chapelGroup.add(winGroup);
     }
   }
 
-  // --- 6. Volumetric Sun / Moon Shafts & Floor Patches ---
+  // --- 6. Volumetric Sun / Moon Shafts & Mullion-Projected Floor Pools ---
   const shaftUniforms = {
-    uColor: { value: new THREE.Color('#8eb6eb') },
-    uOpacity: { value: 0.16 },
+    uColor: { value: new THREE.Color('#7ca8e6') },
+    uOpacity: { value: 0.14 },
     uTime: { value: 0 }
   };
 
@@ -639,7 +635,7 @@ export function buildChapel(scene) {
       void main() {
         if (uOpacity < 0.002) discard;
         vec3 V = normalize(vViewPos);
-        float softEdge = pow(abs(dot(normalize(vNormalV), V)), 1.45);
+        float softEdge = pow(abs(dot(normalize(vNormalV), V)), 1.55);
         float along = smoothstep(0.0, 0.25, vUv.y) * smoothstep(1.0, 0.80, vUv.y);
         float dust = 0.88 + 0.12 * sin(vUv.y * 18.0 - uTime * 0.45 + vUv.x * 9.0);
         float a = softEdge * along * dust * uOpacity;
@@ -651,17 +647,46 @@ export function buildChapel(scene) {
   const lightShaftGroup = new THREE.Group();
   chapelGroup.add(lightShaftGroup);
 
-  const floorPatchMat = new THREE.MeshBasicMaterial({
-    color: '#9ec0eb',
+  const floorPatchUniforms = {
+    uColor: { value: new THREE.Color('#8cb5ea') },
+    uOpacity: { value: 0.13 }
+  };
+
+  const floorPatchMat = new THREE.ShaderMaterial({
     transparent: true,
-    opacity: 0.12,
+    depthWrite: false,
     blending: THREE.AdditiveBlending,
-    depthWrite: false
+    uniforms: floorPatchUniforms,
+    vertexShader: /* glsl */`
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */`
+      uniform vec3 uColor;
+      uniform float uOpacity;
+      varying vec2 vUv;
+      void main() {
+        if (uOpacity < 0.002) discard;
+        vec2 p = vUv * 2.0 - 1.0;
+        float archLimit = 0.92 - 0.58 * pow(abs(p.y), 1.45);
+        float maskX = smoothstep(-0.98, -0.52, p.x) * (1.0 - smoothstep(archLimit - 0.35, archLimit, p.x));
+        float maskY = 1.0 - smoothstep(0.62, 0.96, abs(p.y));
+        float mullionShadow = smoothstep(0.03, 0.11, abs(p.y));
+        float d1 = abs(fract((vUv.x * 5.0 + vUv.y * 5.0)) - 0.5);
+        float d2 = abs(fract((vUv.x * 5.0 - vUv.y * 5.0)) - 0.5);
+        float leadGrid = mix(0.76, 1.0, 1.0 - smoothstep(0.41, 0.47, max(d1, d2)));
+        float a = maskX * maskY * (0.28 + 0.72 * mullionShadow) * leadGrid * uOpacity;
+        gl_FragColor = vec4(uColor * a, a);
+      }
+    `
   });
 
   const shaftItems = [];
-  const shaftGeo = new THREE.CylinderGeometry(0.28, 0.72, 5.2, 16, 1, true);
-  const patchGeo = new THREE.PlaneGeometry(1.15, 0.72);
+  const shaftGeo = new THREE.CylinderGeometry(0.24, 0.62, 4.4, 18, 1, true);
+  const patchGeo = new THREE.PlaneGeometry(1.45, 0.84);
 
   for (const sideSign of [-1, 1]) {
     for (const zWin of WINDOW_ZS) {
@@ -677,30 +702,118 @@ export function buildChapel(scene) {
     }
   }
 
-  function updateLightShaftsGeometry(slantAngleRad) {
-    const winY = 2.08;
+  function updateLightShaftsGeometry(slantAngleRad, activeSideSign = -1) {
+    const winY = 1.92;
     const up = new THREE.Vector3(0, 1, 0);
 
     for (const item of shaftItems) {
       const sign = item.sideSign;
+      const isActiveSide = (sign === activeSideSign);
+      item.beam.visible = isActiveSide;
+      item.patch.visible = isActiveSide;
+
       const winX = sign * (ROOM_HALF_W - 0.04);
       const dx = -sign * Math.cos(slantAngleRad);
       const dy = -Math.sin(slantAngleRad);
       const dir = new THREE.Vector3(dx, dy, 0.0).normalize();
 
       const start = new THREE.Vector3(winX, winY, item.zWin);
-      const mid = start.clone().addScaledVector(dir, 5.2 * 0.45);
+      const mid = start.clone().addScaledVector(dir, 4.4 * 0.45);
       item.beam.position.copy(mid);
       item.beam.quaternion.setFromUnitVectors(up, dir.clone().negate());
 
       const tFloor = (0.015 - start.y) / dir.y;
-      const hitX = THREE.MathUtils.clamp(start.x + dir.x * tFloor, -ROOM_HALF_W + 0.5, ROOM_HALF_W - 0.5);
+      const hitX = THREE.MathUtils.clamp(start.x + dir.x * tFloor, -ROOM_HALF_W + 0.65, ROOM_HALF_W - 0.65);
       const hitZ = start.z;
       item.patch.position.set(hitX, 0.014, hitZ);
+      item.patch.rotation.z = sign < 0 ? 0 : Math.PI;
     }
   }
 
-  // --- 7. Pointed-Arch Oak Doors with 3D Wrought-Iron Strap Hinges ---
+  // --- 6b. Drifting 3D Atmospheric Dust Motes ---
+  const dustCount = 360;
+  const dustPositions = new Float32Array(dustCount * 3);
+  const dustSeeds = new Float32Array(dustCount * 3);
+  for (let i = 0; i < dustCount; i++) {
+    const isAltarZone = i < 150;
+    dustPositions[i * 3] = isAltarZone
+      ? (Math.random() - 0.5) * 3.4
+      : (Math.random() - 0.5) * (ROOM_HALF_W * 1.75);
+    dustPositions[i * 3 + 1] = isAltarZone
+      ? 0.9 + Math.random() * 2.2
+      : 0.4 + Math.random() * 3.7;
+    dustPositions[i * 3 + 2] = isAltarZone
+      ? ALTAR_Z + (Math.random() - 0.35) * 3.0
+      : (ROOM_BACK_Z + 0.6) + Math.random() * (ROOM_LEN - 1.2);
+    dustSeeds[i * 3] = Math.random() * 6.2831;
+    dustSeeds[i * 3 + 1] = 0.55 + Math.random() * 1.15;
+    dustSeeds[i * 3 + 2] = 0.6 + Math.random() * 0.9;
+  }
+  const dustGeo = new THREE.BufferGeometry();
+  dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPositions, 3));
+  dustGeo.setAttribute('aSeed', new THREE.BufferAttribute(dustSeeds, 3));
+
+  const dustUniforms = {
+    uTime: { value: 0 },
+    uShaftColor: { value: new THREE.Color('#7ca8e6') },
+    uShaftStrength: { value: 0.5 },
+    uCandleGlow: { value: 0.95 },
+    uAltarPos: { value: new THREE.Vector3(0, ALTAR_TOP_Y + 0.72, ALTAR_Z + 0.22) }
+  };
+
+  const dustMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    uniforms: dustUniforms,
+    vertexShader: /* glsl */`
+      attribute vec3 aSeed;
+      uniform float uTime;
+      uniform vec3 uAltarPos;
+      uniform float uShaftStrength;
+      uniform float uCandleGlow;
+      varying float vAlpha;
+      varying float vWarmMix;
+      void main() {
+        vec3 p = position;
+        float t = uTime * 0.22 * aSeed.y + aSeed.x;
+        p.x += sin(t * 1.1 + aSeed.x) * 0.20;
+        p.y += mod(uTime * 0.032 * aSeed.y + aSeed.x, 1.3) - 0.65;
+        p.z += cos(t * 0.9 + aSeed.x * 1.7) * 0.20;
+
+        float dCandle = length(p - uAltarPos);
+        float candleVis = exp(-dCandle * 0.85) * uCandleGlow;
+        float shaftVis = smoothstep(0.3, 1.3, p.y) * (1.0 - smoothstep(2.9, 4.0, p.y)) * uShaftStrength * 0.40;
+        float twinkle = 0.68 + 0.32 * sin(uTime * 1.8 * aSeed.z + aSeed.x * 3.0);
+
+        vWarmMix = clamp(candleVis / max(0.001, candleVis + shaftVis), 0.0, 1.0);
+        vAlpha = clamp((candleVis * 0.46 + shaftVis * 0.40) * twinkle, 0.0, 0.50);
+
+        vec4 mv = modelViewMatrix * vec4(p, 1.0);
+        gl_PointSize = clamp((14.0 * aSeed.z) / max(0.8, -mv.z), 1.5, 5.8);
+        gl_Position = projectionMatrix * mv;
+      }
+    `,
+    fragmentShader: /* glsl */`
+      uniform vec3 uShaftColor;
+      varying float vAlpha;
+      varying float vWarmMix;
+      void main() {
+        if (vAlpha < 0.01) discard;
+        vec2 c = gl_PointCoord - 0.5;
+        float r2 = dot(c, c);
+        if (r2 > 0.25) discard;
+        float soft = pow(1.0 - r2 * 4.0, 2.0);
+        vec3 col = mix(uShaftColor, vec3(1.0, 0.78, 0.42), vWarmMix);
+        gl_FragColor = vec4(col * soft * vAlpha, soft * vAlpha);
+      }
+    `
+  });
+
+  const dustPoints = new THREE.Points(dustGeo, dustMat);
+  chapelGroup.add(dustPoints);
+
+  // --- 7. Deeply Recessed Pointed-Arch Oak Doors with 3D Wrought-Iron Hardware ---
   function buildGothicOakDoor(width, rectH, topH, posX, posZ, rotY = 0) {
     const g = new THREE.Group();
     g.position.set(posX, 0, posZ);
@@ -713,7 +826,28 @@ export function buildChapel(scene) {
     for (let i = 1; i < dPts.length; i++) doorShape.lineTo(dPts[i].x, dPts[i].y);
     doorShape.closePath();
 
-    const doorGeo = new THREE.ExtrudeGeometry(doorShape, { depth: 0.09, bevelEnabled: true, bevelThickness: 0.012, bevelSize: 0.012, bevelSegments: 2 });
+    // Recessed door reveal shadow rim (0.14 m deep stone surround protruding into room)
+    const surroundShape = new THREE.Shape();
+    const sPts = makePointedArchPoints(hw + 0.16, rectH, topH + 0.18, 14);
+    surroundShape.moveTo(sPts[0].x, sPts[0].y);
+    for (let i = 1; i < sPts.length; i++) surroundShape.lineTo(sPts[i].x, sPts[i].y);
+    surroundShape.closePath();
+    const surroundHole = new THREE.Path();
+    surroundHole.moveTo(dPts[0].x, dPts[0].y);
+    for (let i = 1; i < dPts.length; i++) surroundHole.lineTo(dPts[i].x, dPts[i].y);
+    surroundHole.closePath();
+    surroundShape.holes.push(surroundHole);
+
+    const surroundGeo = new THREE.ExtrudeGeometry(surroundShape, { depth: 0.16, bevelEnabled: true, bevelThickness: 0.015, bevelSize: 0.015, bevelSegments: 2 });
+    applyPlanarUVs(surroundGeo, 0.5, 0.5);
+    const surroundMesh = new THREE.Mesh(surroundGeo, trimStoneMat);
+    surroundMesh.position.z = -0.02;
+    surroundMesh.castShadow = true;
+    surroundMesh.receiveShadow = true;
+    g.add(surroundMesh);
+
+    // Oak plank door recessed inside the deep stone surround
+    const doorGeo = new THREE.ExtrudeGeometry(doorShape, { depth: 0.07, bevelEnabled: true, bevelThickness: 0.010, bevelSize: 0.010, bevelSegments: 2 });
     doorGeo.computeBoundingBox();
     const bb = doorGeo.boundingBox;
     const uvAttr = doorGeo.attributes.uv;
@@ -725,142 +859,136 @@ export function buildChapel(scene) {
       );
     }
     const doorMesh = new THREE.Mesh(doorGeo, oakDoorMat);
-    doorMesh.position.z = -0.06;
+    doorMesh.position.z = -0.02;
     doorMesh.receiveShadow = true;
     doorMesh.castShadow = true;
     g.add(doorMesh);
 
-    // Molded stone pointed-arch door surround (2 stepped archivolts)
-    for (const [pad, rad, zOff] of [[0.07, 0.085, 0.01], [0.16, 0.065, 0.04]]) {
-      const archPts = makePointedArchPoints(hw + pad, rectH, topH + pad * 1.15, 14)
-        .map((p) => new THREE.Vector3(p.x, p.y, zOff));
-      const archMesh = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(archPts), 32, rad, 8, false), trimStoneMat);
-      archMesh.castShadow = true;
-      archMesh.receiveShadow = true;
-      g.add(archMesh);
-    }
+    // Outer stepped stone hood archivolt
+    const archPts = makePointedArchPoints(hw + 0.18, rectH, topH + 0.20, 14)
+      .map((p) => new THREE.Vector3(p.x, p.y, 0.14));
+    const archMesh = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(archPts), 30, 0.055, 8, false), carvedDarkStoneMat);
+    archMesh.castShadow = true;
+    g.add(archMesh);
 
     // 3D wrought-iron strap hinges & ring handle
-    const hingeYs = [rectH * 0.28, rectH * 0.78];
+    const hingeYs = [rectH * 0.28, rectH * 0.76];
     for (const hy of hingeYs) {
-      const strap = new THREE.Mesh(new THREE.BoxGeometry(width * 0.74, 0.048, 0.018), wroughtIronMat);
-      strap.position.set(-hw * 0.22, hy, 0.045);
+      const strap = new THREE.Mesh(new THREE.BoxGeometry(width * 0.72, 0.052, 0.018), wroughtIronMat);
+      strap.position.set(-hw * 0.20, hy, 0.062);
       strap.castShadow = true;
       g.add(strap);
 
-      const spear = new THREE.Mesh(new THREE.ConeGeometry(0.042, 0.11, 4), wroughtIronMat);
+      const spear = new THREE.Mesh(new THREE.ConeGeometry(0.042, 0.10, 4), wroughtIronMat);
       spear.rotation.z = -Math.PI / 2;
-      spear.position.set(-hw * 0.22 + width * 0.37 + 0.04, hy, 0.045);
+      spear.position.set(-hw * 0.20 + width * 0.36 + 0.04, hy, 0.062);
       g.add(spear);
     }
 
-    // Ring handle + escutcheon plate
-    const plate = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.20, 0.016), wroughtIronMat);
-    plate.position.set(hw * 0.64, rectH * 0.52, 0.045);
+    const plate = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.19, 0.016), wroughtIronMat);
+    plate.position.set(hw * 0.62, rectH * 0.50, 0.062);
     g.add(plate);
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.011, 8, 16), wroughtIronMat);
-    ring.position.set(hw * 0.64, rectH * 0.48, 0.068);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.052, 0.011, 8, 16), wroughtIronMat);
+    ring.position.set(hw * 0.62, rectH * 0.46, 0.085);
     g.add(ring);
 
     chapelGroup.add(g);
   }
 
-  // Main entrance door at back wall (facing into chapel: rotY = Math.PI)
-  buildGothicOakDoor(1.72, 2.02, 2.92, 0, ROOM_ENTRY_Z - 0.04, Math.PI);
-  // Small pointed-arch sacristy door to the right of the altar (matching chapel_env.webp)
-  buildGothicOakDoor(0.96, 1.56, 2.26, 2.28, ROOM_BACK_Z + 0.04, 0);
+  // Main entrance door (back wall, facing into chapel) & sacristy door (right of altar)
+  buildGothicOakDoor(1.56, 1.92, 2.74, 0, ROOM_ENTRY_Z - 0.02, Math.PI);
+  buildGothicOakDoor(0.88, 1.48, 2.12, 1.96, ROOM_BACK_Z + 0.02, 0);
 
-  // --- 8. Period-Accurate Medieval Oak Furniture (Benches & Gothic Prie-Dieu) ---
-  function createMedievalBench(len = 1.65) {
+  // --- 8. Period-Accurate Aged Oak Furniture (2 Rows per Side + Subtle Organic Placement) ---
+  function createMedievalBench(len = 1.38) {
     const g = new THREE.Group();
 
-    // Thick beveled oak plank seat
     const seatShape = new THREE.Shape();
-    seatShape.moveTo(-len * 0.5, -0.19);
-    seatShape.lineTo(len * 0.5, -0.19);
-    seatShape.lineTo(len * 0.5, 0.19);
-    seatShape.lineTo(-len * 0.5, 0.19);
+    seatShape.moveTo(-len * 0.5, -0.18);
+    seatShape.lineTo(len * 0.5, -0.18);
+    seatShape.lineTo(len * 0.5, 0.18);
+    seatShape.lineTo(-len * 0.5, 0.18);
     seatShape.closePath();
     const seatGeo = new THREE.ExtrudeGeometry(seatShape, { depth: 0.045, bevelEnabled: true, bevelThickness: 0.008, bevelSize: 0.008, bevelSegments: 2 });
     seatGeo.rotateX(Math.PI / 2);
     applyPlanarUVs(seatGeo, 0.6, 0.6);
     const seat = new THREE.Mesh(seatGeo, darkWoodMat);
-    seat.position.y = 0.47;
+    seat.position.y = 0.46;
     seat.castShadow = true;
     seat.receiveShadow = true;
     g.add(seat);
 
-    // Shaped/scalloped trestle end legs (matching chapel_env.webp right side)
     const legShape = new THREE.Shape();
-    legShape.moveTo(-0.18, 0);
-    legShape.lineTo(-0.07, 0);
-    legShape.quadraticCurveTo(0, 0.11, 0.07, 0);
-    legShape.lineTo(0.18, 0);
-    legShape.lineTo(0.15, 0.43);
-    legShape.lineTo(-0.15, 0.43);
+    legShape.moveTo(-0.17, 0);
+    legShape.lineTo(-0.065, 0);
+    legShape.quadraticCurveTo(0, 0.10, 0.065, 0);
+    legShape.lineTo(0.17, 0);
+    legShape.lineTo(0.145, 0.42);
+    legShape.lineTo(-0.145, 0.42);
     legShape.closePath();
-    const legGeo = new THREE.ExtrudeGeometry(legShape, { depth: 0.048, bevelEnabled: true, bevelThickness: 0.006, bevelSize: 0.006, bevelSegments: 2 });
+    const legGeo = new THREE.ExtrudeGeometry(legShape, { depth: 0.045, bevelEnabled: true, bevelThickness: 0.006, bevelSize: 0.006, bevelSegments: 2 });
     legGeo.rotateY(Math.PI / 2);
     applyPlanarUVs(legGeo, 1.0, 1.0);
 
     for (const lx of [-len * 0.40, len * 0.40]) {
       const leg = new THREE.Mesh(legGeo, darkWoodMat);
-      leg.position.set(lx - 0.024, 0, 0);
+      leg.position.set(lx - 0.022, 0, 0);
       leg.castShadow = true;
       leg.receiveShadow = true;
       g.add(leg);
     }
 
-    // Lower oak stretcher bar + under-seat apron rail
-    const stretcher = new THREE.Mesh(new THREE.BoxGeometry(len * 0.84, 0.055, 0.036), darkWoodMat);
-    stretcher.position.set(0, 0.17, 0);
+    const stretcher = new THREE.Mesh(new THREE.BoxGeometry(len * 0.84, 0.052, 0.034), darkWoodMat);
+    stretcher.position.set(0, 0.16, 0);
     stretcher.castShadow = true;
     g.add(stretcher);
 
-    const apron = new THREE.Mesh(new THREE.BoxGeometry(len * 0.78, 0.06, 0.032), darkWoodMat);
-    apron.position.set(0, 0.40, 0);
+    const apron = new THREE.Mesh(new THREE.BoxGeometry(len * 0.78, 0.056, 0.030), darkWoodMat);
+    apron.position.set(0, 0.39, 0);
     g.add(apron);
 
     return g;
   }
 
-  for (const zRow of [-1.2, 1.4, 4.0]) {
-    const bL = createMedievalBench(1.65);
-    bL.position.set(-2.15, 0, zRow);
-    chapelGroup.add(bL);
-    const bR = createMedievalBench(1.65);
-    bR.position.set(2.15, 0, zRow);
-    chapelGroup.add(bR);
+  // Slight organic micro-offsets so benches feel lived-in rather than copy-pasted
+  const benchPlacements = [
+    { x: -1.68, z: -0.55, rotY: 0.012 },
+    { x:  1.67, z: -0.58, rotY: -0.009 },
+    { x: -1.66, z:  2.25, rotY: -0.014 },
+    { x:  1.69, z:  2.22, rotY: 0.011 }
+  ];
+  for (const bp of benchPlacements) {
+    const bench = createMedievalBench(1.38);
+    bench.position.set(bp.x, 0, bp.z);
+    bench.rotation.y = bp.rotY;
+    chapelGroup.add(bench);
   }
 
-  // Gothic oak prie-dieu kneeler (matching chapel_env.webp left of altar)
+  // Gothic oak prie-dieu kneeler positioned intimately to the left of the altar
   const prieDieu = new THREE.Group();
-  // Molded oak base plinth
-  const pdBase = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.055, 0.46), darkWoodMat);
+  const pdBase = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.055, 0.44), darkWoodMat);
   pdBase.position.set(0, 0.028, 0.04);
   pdBase.castShadow = true;
   pdBase.receiveShadow = true;
   prieDieu.add(pdBase);
 
-  // Rounded upholstered kneel cushion
-  const padGeo = new THREE.CylinderGeometry(0.105, 0.115, 0.46, 14);
+  const padGeo = new THREE.CylinderGeometry(0.10, 0.11, 0.44, 14);
   padGeo.rotateZ(Math.PI / 2);
   padGeo.scale(1.0, 0.42, 1.0);
   const kneelPad = new THREE.Mesh(padGeo, cushionMat);
-  kneelPad.position.set(0, 0.088, 0.15);
+  kneelPad.position.set(0, 0.088, 0.14);
   kneelPad.castShadow = true;
   kneelPad.receiveShadow = true;
   prieDieu.add(kneelPad);
 
-  // Side uprights with Gothic lancet arch cutouts
   const sideShape = new THREE.Shape();
-  sideShape.moveTo(-0.14, 0);
-  sideShape.lineTo(0.14, 0);
-  sideShape.lineTo(0.14, 0.73);
-  sideShape.lineTo(-0.14, 0.73);
+  sideShape.moveTo(-0.135, 0);
+  sideShape.lineTo(0.135, 0);
+  sideShape.lineTo(0.135, 0.72);
+  sideShape.lineTo(-0.135, 0.72);
   sideShape.closePath();
   const sideCutout = new THREE.Path();
-  const scPts = makePointedArchPoints(0.075, 0.34, 0.50, 8);
+  const scPts = makePointedArchPoints(0.072, 0.34, 0.49, 8);
   sideCutout.moveTo(scPts[0].x, 0.12 + scPts[0].y);
   for (let i = 1; i < scPts.length; i++) sideCutout.lineTo(scPts[i].x, 0.12 + scPts[i].y);
   sideCutout.closePath();
@@ -869,7 +997,7 @@ export function buildChapel(scene) {
   const pdSideGeo = new THREE.ExtrudeGeometry(sideShape, { depth: 0.036, bevelEnabled: true, bevelThickness: 0.005, bevelSize: 0.005, bevelSegments: 2 });
   pdSideGeo.rotateY(Math.PI / 2);
   applyPlanarUVs(pdSideGeo, 1.2, 1.2);
-  for (const sx of [-0.23, 0.194]) {
+  for (const sx of [-0.22, 0.184]) {
     const side = new THREE.Mesh(pdSideGeo, darkWoodMat);
     side.position.set(sx, 0.05, -0.05);
     side.castShadow = true;
@@ -877,225 +1005,213 @@ export function buildChapel(scene) {
     prieDieu.add(side);
   }
 
-  // Front twin-arch Gothic modesty panel
-  const frontPanel = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.56, 0.028), darkWoodMat);
-  frontPanel.position.set(0, 0.36, -0.17);
+  const frontPanel = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.55, 0.028), darkWoodMat);
+  frontPanel.position.set(0, 0.355, -0.165);
   frontPanel.castShadow = true;
   prieDieu.add(frontPanel);
 
-  // Beveled sloped reading desk + book lip rail
-  const restTop = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.036, 0.30), darkWoodMat);
-  restTop.position.set(0, 0.78, -0.05);
+  const restTop = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.036, 0.29), darkWoodMat);
+  restTop.position.set(0, 0.77, -0.05);
   restTop.rotation.x = 0.18;
   restTop.castShadow = true;
   restTop.receiveShadow = true;
   prieDieu.add(restTop);
 
-  const bookLip = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.022, 0.018), darkWoodMat);
-  bookLip.position.set(0, 0.77, 0.09);
+  const bookLip = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.022, 0.018), darkWoodMat);
+  bookLip.position.set(0, 0.76, 0.088);
   prieDieu.add(bookLip);
 
-  prieDieu.position.set(-1.32, 0, -5.15);
-  prieDieu.rotation.y = 0.16;
+  prieDieu.position.set(-1.05, 0, -2.95);
+  prieDieu.rotation.y = 0.22;
   chapelGroup.add(prieDieu);
 
-  // --- 9. Molded 4-Pillar Stone Altar & Ornate Carved Gothic Triptych Reredos ---
+  // --- 9. Molded 4-Pillar Stone Altar & Deeply Shadowed Gothic Triptych Reredos ---
   const altarGroup = new THREE.Group();
   altarGroup.position.set(0, 0, ALTAR_Z);
   chapelGroup.add(altarGroup);
 
-  // Jointed stone predella step with beveled nosing
-  const stepMain = new THREE.Mesh(new THREE.BoxGeometry(3.32, 0.13, 1.84), trimStoneMat);
+  const stepMain = new THREE.Mesh(new THREE.BoxGeometry(3.12, 0.13, 1.72), trimStoneMat);
   stepMain.position.y = 0.065;
   stepMain.receiveShadow = true;
   stepMain.castShadow = true;
   altarGroup.add(stepMain);
 
-  const stepLip = new THREE.Mesh(new THREE.BoxGeometry(3.38, 0.032, 1.90), carvedDarkStoneMat);
+  const stepLip = new THREE.Mesh(new THREE.BoxGeometry(3.18, 0.032, 1.78), carvedDarkStoneMat);
   stepLip.position.y = 0.132;
   stepLip.receiveShadow = true;
   altarGroup.add(stepLip);
 
-  // 4 squat molded Gothic altar columns (open shadowed space underneath, matching chapel_env.webp)
   function createAltarColumn(cx, cz) {
     const cg = new THREE.Group();
     cg.position.set(cx, 0.145, cz);
 
-    const plinth = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.10, 0.28), carvedDarkStoneMat);
+    const plinth = new THREE.Mesh(new THREE.BoxGeometry(0.27, 0.10, 0.27), carvedDarkStoneMat);
     plinth.position.y = 0.05;
     plinth.receiveShadow = true;
     cg.add(plinth);
 
-    const torusBase = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.135, 0.06, 12), trimStoneMat);
+    const torusBase = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.13, 0.06, 12), trimStoneMat);
     torusBase.position.y = 0.13;
     cg.add(torusBase);
 
-    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.098, 0.106, 0.44, 18), trimStoneMat);
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.102, 0.44, 18), trimStoneMat);
     shaft.position.y = 0.38;
     shaft.castShadow = true;
     shaft.receiveShadow = true;
     cg.add(shaft);
 
-    const capBell = new THREE.Mesh(new THREE.CylinderGeometry(0.155, 0.102, 0.10, 12), trimStoneMat);
+    const capBell = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.10, 0.10, 12), trimStoneMat);
     capBell.position.y = 0.64;
     cg.add(capBell);
 
-    const capAbacus = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.055, 0.30), carvedDarkStoneMat);
+    const capAbacus = new THREE.Mesh(new THREE.BoxGeometry(0.29, 0.055, 0.29), carvedDarkStoneMat);
     capAbacus.position.y = 0.705;
     cg.add(capAbacus);
 
     altarGroup.add(cg);
   }
 
-  for (const cx of [-0.98, 0.98]) {
-    for (const cz of [-0.26, 0.26]) {
+  for (const cx of [-0.96, 0.96]) {
+    for (const cz of [-0.25, 0.25]) {
       createAltarColumn(cx, cz);
     }
   }
 
-  // Deeply recessed back stipes panel (creates authentic dark shadow under altar table)
-  const altarSubBack = new THREE.Mesh(new THREE.BoxGeometry(1.90, 0.72, 0.14), carvedDarkStoneMat);
+  const altarSubBack = new THREE.Mesh(new THREE.BoxGeometry(1.86, 0.72, 0.14), nicheBackStoneMat);
   altarSubBack.position.set(0, 0.145 + 0.36, -0.34);
   altarSubBack.receiveShadow = true;
   altarSubBack.castShadow = true;
   altarGroup.add(altarSubBack);
 
-  // Molded overhanging limestone mensa (top sits at exact ALTAR_TOP_Y = 0.97)
-  const mensaUnder = new THREE.Mesh(new THREE.BoxGeometry(2.42, 0.045, 0.98), carvedDarkStoneMat);
+  const mensaUnder = new THREE.Mesh(new THREE.BoxGeometry(2.38, 0.045, 0.96), carvedDarkStoneMat);
   mensaUnder.position.set(0, ALTAR_TOP_Y - 0.088, 0);
   mensaUnder.castShadow = true;
   mensaUnder.receiveShadow = true;
   altarGroup.add(mensaUnder);
 
-  const mensaTop = new THREE.Mesh(new THREE.BoxGeometry(2.58, 0.068, 1.12), trimStoneMat);
+  const mensaTop = new THREE.Mesh(new THREE.BoxGeometry(2.54, 0.068, 1.10), trimStoneMat);
   mensaTop.position.set(0, ALTAR_TOP_Y - 0.034, 0);
   mensaTop.castShadow = true;
   mensaTop.receiveShadow = true;
   altarGroup.add(mensaTop);
 
-  // --- Ornate Carved Gothic Reredos ---
+  // Ornate Carved Gothic Reredos with deeper, shadowed niche recesses
   const reredosGroup = new THREE.Group();
   reredosGroup.position.set(0, ALTAR_TOP_Y, -0.40);
   altarGroup.add(reredosGroup);
 
-  // Base gradine plinth with carved blind-tracery quatrefoil frieze (matching chapel_env.webp)
-  const plinth = new THREE.Mesh(new THREE.BoxGeometry(2.46, 0.22, 0.28), trimStoneMat);
+  const plinth = new THREE.Mesh(new THREE.BoxGeometry(2.44, 0.22, 0.28), trimStoneMat);
   plinth.position.y = 0.11;
   plinth.castShadow = true;
   plinth.receiveShadow = true;
   reredosGroup.add(plinth);
 
-  const plinthCornice = new THREE.Mesh(new THREE.BoxGeometry(2.52, 0.045, 0.32), carvedDarkStoneMat);
+  const plinthCornice = new THREE.Mesh(new THREE.BoxGeometry(2.50, 0.045, 0.32), carvedDarkStoneMat);
   plinthCornice.position.y = 0.23;
   reredosGroup.add(plinthCornice);
 
-  // Carved blind-tracery rings along the left & right plinth frieze
   for (const fx of [-1.02, -0.85, -0.68, -0.51, 0.51, 0.68, 0.85, 1.02]) {
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.014, 6, 8), carvedDarkStoneMat);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.052, 0.014, 6, 8), carvedDarkStoneMat);
     ring.position.set(fx, 0.11, 0.145);
     reredosGroup.add(ring);
   }
 
-  // Recessed stone backscreen behind niches
-  const backBoard = new THREE.Mesh(new THREE.BoxGeometry(2.38, 2.38, 0.12), carvedDarkStoneMat);
-  backBoard.position.set(0, 0.24 + 1.19, -0.06);
+  // Deeply recessed, darkened niche backscreen for authentic architectural depth
+  const backBoard = new THREE.Mesh(new THREE.BoxGeometry(2.36, 2.34, 0.12), nicheBackStoneMat);
+  backBoard.position.set(0, 0.24 + 1.17, -0.10);
   backBoard.castShadow = true;
   backBoard.receiveShadow = true;
   reredosGroup.add(backBoard);
 
-  // 4 Buttressed Gothic piers + tall slender pinnacles with finials
-  const pierXs = [-1.16, -0.385, 0.385, 1.16];
+  // Buttressed Gothic piers (deeper Z = 0.26 m to create real niche side walls!)
+  const pierXs = [-1.15, -0.385, 0.385, 1.15];
   for (let i = 0; i < pierXs.length; i++) {
     const px = pierXs[i];
     const isCenterPair = (i === 1 || i === 2);
-    const pierH = isCenterPair ? 2.66 : 2.34;
+    const pierH = isCenterPair ? 2.54 : 2.24;
 
-    const pier = new THREE.Mesh(new THREE.BoxGeometry(0.11, pierH, 0.20), trimStoneMat);
-    pier.position.set(px, 0.24 + pierH * 0.5, 0.02);
+    const pier = new THREE.Mesh(new THREE.BoxGeometry(0.11, pierH, 0.26), trimStoneMat);
+    pier.position.set(px, 0.24 + pierH * 0.5, 0.01);
     pier.castShadow = true;
     pier.receiveShadow = true;
     reredosGroup.add(pier);
 
-    // Engaged colonnette on front of pier
-    const colShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.035, pierH * 0.86, 10), trimStoneMat);
-    colShaft.position.set(px, 0.24 + pierH * 0.43, 0.12);
+    const colShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.035, pierH * 0.86, 10), carvedDarkStoneMat);
+    colShaft.position.set(px, 0.24 + pierH * 0.43, 0.14);
     reredosGroup.add(colShaft);
 
-    // Tall tapered octagonal pinnacle spire + finial
-    const spireH = isCenterPair ? 0.68 : 0.52;
-    const spire = new THREE.Mesh(new THREE.ConeGeometry(0.072, spireH, 6), trimStoneMat);
+    const spireH = isCenterPair ? 0.62 : 0.48;
+    const spire = new THREE.Mesh(new THREE.ConeGeometry(0.068, spireH, 6), trimStoneMat);
     spire.position.set(px, 0.24 + pierH + spireH * 0.5, 0.03);
     spire.castShadow = true;
     reredosGroup.add(spire);
 
-    const finial = new THREE.Mesh(new THREE.OctahedronGeometry(0.038, 0), trimStoneMat);
+    const finial = new THREE.Mesh(new THREE.OctahedronGeometry(0.034, 0), trimStoneMat);
     finial.position.set(px, 0.24 + pierH + spireH + 0.03, 0.03);
     reredosGroup.add(finial);
   }
 
-  // Helper: Cusped Gothic arch canopy + steep crocketed gable pediment over each niche
   function buildGothicCanopy(centerX, width, springY, archTopY, gableApexY) {
     const hw = width * 0.5;
 
-    // Molded pointed canopy arch
+    // Overhanging stone canopy soffit roof casting real shadow into the niche
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(width, 0.06, 0.24), carvedDarkStoneMat);
+    roof.position.set(centerX, archTopY + 0.02, 0.02);
+    roof.castShadow = true;
+    reredosGroup.add(roof);
+
     const archPts = makePointedArchPoints(hw, 0.0, archTopY - springY, 12)
-      .map((p) => new THREE.Vector3(centerX + p.x, springY + p.y, 0.09));
-    const archMesh = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(archPts), 24, 0.036, 8, false), trimStoneMat);
+      .map((p) => new THREE.Vector3(centerX + p.x, springY + p.y, 0.12));
+    const archMesh = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(archPts), 24, 0.034, 8, false), trimStoneMat);
     archMesh.castShadow = true;
     reredosGroup.add(archMesh);
 
-    // Steep crocketed triangular gable slopes
     for (const s of [-1, 1]) {
-      const startPt = new THREE.Vector3(centerX + s * (hw + 0.02), springY + 0.08, 0.11);
-      const endPt = new THREE.Vector3(centerX, gableApexY, 0.11);
-      const slopeCurve = new THREE.LineCurve3(startPt, endPt);
-      const slopeMold = new THREE.Mesh(new THREE.TubeGeometry(slopeCurve, 8, 0.032, 6, false), trimStoneMat);
+      const startPt = new THREE.Vector3(centerX + s * (hw + 0.02), springY + 0.08, 0.135);
+      const endPt = new THREE.Vector3(centerX, gableApexY, 0.135);
+      const slopeMold = new THREE.Mesh(new THREE.TubeGeometry(new THREE.LineCurve3(startPt, endPt), 8, 0.030, 6, false), trimStoneMat);
       slopeMold.castShadow = true;
       reredosGroup.add(slopeMold);
 
-      // Carved stone crockets stepping up each gable edge
       for (let k = 1; k <= 4; k++) {
         const t = k / 5;
         const cp = new THREE.Vector3().lerpVectors(startPt, endPt, t);
-        const crocket = new THREE.Mesh(new THREE.DodecahedronGeometry(0.028, 0), trimStoneMat);
-        crocket.position.set(cp.x + s * 0.025, cp.y + 0.032, cp.z);
+        const crocket = new THREE.Mesh(new THREE.DodecahedronGeometry(0.025, 0), trimStoneMat);
+        crocket.position.set(cp.x + s * 0.024, cp.y + 0.030, cp.z);
         reredosGroup.add(crocket);
       }
     }
 
-    // Pierced trefoil ornament inside gable tympanum
     const tympY = (archTopY + gableApexY) * 0.5 - 0.04;
-    const trefoil = new THREE.Mesh(new THREE.TorusGeometry(0.072, 0.018, 6, 12), carvedDarkStoneMat);
-    trefoil.position.set(centerX, tympY, 0.07);
+    const trefoil = new THREE.Mesh(new THREE.TorusGeometry(0.068, 0.017, 6, 12), carvedDarkStoneMat);
+    trefoil.position.set(centerX, tympY, 0.09);
     reredosGroup.add(trefoil);
 
-    // Gable apex foliate finial
-    const finialStem = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.026, 0.18, 6), trimStoneMat);
-    finialStem.position.set(centerX, gableApexY + 0.09, 0.11);
+    const finialStem = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.024, 0.16, 6), trimStoneMat);
+    finialStem.position.set(centerX, gableApexY + 0.08, 0.135);
     reredosGroup.add(finialStem);
-    const finialTop = new THREE.Mesh(new THREE.OctahedronGeometry(0.048, 0), trimStoneMat);
-    finialTop.position.set(centerX, gableApexY + 0.20, 0.11);
+    const finialTop = new THREE.Mesh(new THREE.OctahedronGeometry(0.044, 0), trimStoneMat);
+    finialTop.position.set(centerX, gableApexY + 0.18, 0.135);
     reredosGroup.add(finialTop);
   }
 
-  // Left, Center (taller), and Right Gothic canopies
-  buildGothicCanopy(-0.772, 0.66, 1.62, 2.02, 2.58);
-  buildGothicCanopy(0.0, 0.66, 1.88, 2.34, 3.02);
-  buildGothicCanopy(0.772, 0.66, 1.62, 2.02, 2.58);
+  buildGothicCanopy(-0.768, 0.66, 1.56, 1.94, 2.48);
+  buildGothicCanopy(0.0, 0.66, 1.80, 2.24, 2.88);
+  buildGothicCanopy(0.768, 0.66, 1.56, 1.94, 2.48);
 
-  // Left niche hammered gold-leaf icon
+  // Left niche hammered gold-leaf icon (recessed cleanly into niche)
   const goldMaps = createHammeredGoldMaps();
   const iconFrame = new THREE.Mesh(
     new THREE.BoxGeometry(0.56, 0.72, 0.04),
     new THREE.MeshStandardMaterial({
-      color: '#d4a640',
-      metalness: 0.94,
-      roughness: 0.24,
+      color: '#c99b38',
+      metalness: 0.92,
+      roughness: 0.28,
       bumpMap: goldMaps.bumpMap,
       bumpScale: 0.008
     })
   );
-  iconFrame.position.set(-0.768, 0.99, 0.02);
+  iconFrame.position.set(-0.768, 0.99, -0.01);
   iconFrame.castShadow = true;
   reredosGroup.add(iconFrame);
 
@@ -1108,16 +1224,16 @@ export function buildChapel(scene) {
       roughnessMap: goldMaps.roughnessMap,
       bumpMap: goldMaps.bumpMap,
       bumpScale: 0.006,
-      clearcoat: 0.22,
-      clearcoatRoughness: 0.28
+      clearcoat: 0.18,
+      clearcoatRoughness: 0.32
     })
   );
-  iconArt.position.set(-0.768, 0.99, 0.042);
+  iconArt.position.set(-0.768, 0.99, 0.012);
   reredosGroup.add(iconArt);
 
-  // Center niche molded pedestal + fallback sculpted statue
+  // Center niche pedestal + fallback statue
   const statuePedestal = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.09, 0.24), trimStoneMat);
-  statuePedestal.position.set(0, 0.255, 0.04);
+  statuePedestal.position.set(0, 0.255, 0.03);
   statuePedestal.receiveShadow = true;
   reredosGroup.add(statuePedestal);
 
@@ -1136,13 +1252,13 @@ export function buildChapel(scene) {
   }
   robeGeo.computeVertexNormals();
   const statueRobe = new THREE.Mesh(robeGeo, statueMat);
-  statueRobe.position.set(0, 0.89, 0.04);
+  statueRobe.position.set(0, 0.89, 0.03);
   statueRobe.castShadow = true;
   statueRobe.receiveShadow = true;
   reredosGroup.add(statueRobe);
 
   const statueHead = new THREE.Mesh(new THREE.SphereGeometry(0.095, 24, 20), statueMat);
-  statueHead.position.set(0, 1.58, 0.04);
+  statueHead.position.set(0, 1.58, 0.03);
   statueHead.castShadow = true;
   reredosGroup.add(statueHead);
 
@@ -1151,7 +1267,7 @@ export function buildChapel(scene) {
     new THREE.BoxGeometry(0.56, 0.72, 0.04),
     new THREE.MeshStandardMaterial({ color: '#7a5226', roughness: 0.50, metalness: 0.20 })
   );
-  annunFrame.position.set(0.768, 0.99, 0.02);
+  annunFrame.position.set(0.768, 0.99, -0.01);
   annunFrame.castShadow = true;
   reredosGroup.add(annunFrame);
 
@@ -1159,13 +1275,13 @@ export function buildChapel(scene) {
     new THREE.PlaneGeometry(0.48, 0.64),
     new THREE.MeshPhysicalMaterial({
       map: createPanelTexture('annunciation'),
-      roughness: 0.42,
-      metalness: 0.08,
-      clearcoat: 0.18,
-      clearcoatRoughness: 0.35
+      roughness: 0.46,
+      metalness: 0.06,
+      clearcoat: 0.14,
+      clearcoatRoughness: 0.38
     })
   );
-  annunArt.position.set(0.768, 0.99, 0.042);
+  annunArt.position.set(0.768, 0.99, 0.012);
   reredosGroup.add(annunArt);
 
   // Optional 1.80m human scale reference
@@ -1177,14 +1293,14 @@ export function buildChapel(scene) {
     new THREE.CylinderGeometry(0.13, 0.15, 1.54, 14),
     new THREE.MeshBasicMaterial({ color: '#7cc6fe', wireframe: true, transparent: true, opacity: 0.45 })
   );
-  bodyWire.position.set(-1.15, 0.77, -4.2);
+  bodyWire.position.set(-0.95, 0.77, -2.1);
   scaleRefGroup.add(bodyWire);
 
   const headWire = new THREE.Mesh(
     new THREE.SphereGeometry(0.105, 14, 10),
     new THREE.MeshBasicMaterial({ color: '#7cc6fe', wireframe: true, transparent: true, opacity: 0.55 })
   );
-  headWire.position.set(-1.15, 1.69, -4.2);
+  headWire.position.set(-0.95, 1.69, -2.1);
   scaleRefGroup.add(headWire);
 
   // --- Load High-Res Artwork & Sculpted Statue ---
@@ -1228,7 +1344,7 @@ export function buildChapel(scene) {
     tex.anisotropy = 8;
     fitNicheArtwork(annunFrame, annunArt, tex, 0.50, 1.06, 0.068);
     annunArt.material.map = tex;
-    annunArt.material.roughness = 0.46;
+    annunArt.material.roughness = 0.48;
     annunArt.material.metalness = 0.06;
     annunArt.material.needsUpdate = true;
   }, undefined, () => {});
@@ -1238,11 +1354,11 @@ export function buildChapel(scene) {
     const model = gltf.scene;
     const box = new THREE.Box3().setFromObject(model);
     const size = box.getSize(new THREE.Vector3());
-    const scale = 1.38 / Math.max(0.001, size.y);
+    const scale = 1.36 / Math.max(0.001, size.y);
     model.scale.setScalar(scale);
     const scaledBox = new THREE.Box3().setFromObject(model);
     const center = scaledBox.getCenter(new THREE.Vector3());
-    model.position.set(-center.x, 0.30 - scaledBox.min.y, 0.04 - center.z);
+    model.position.set(-center.x, 0.30 - scaledBox.min.y, 0.03 - center.z);
     model.traverse((n) => {
       if (n.isMesh) {
         n.castShadow = true;
@@ -1264,6 +1380,9 @@ export function buildChapel(scene) {
     windowUniforms,
     shaftUniforms,
     floorPatchMat,
+    floorPatchUniforms,
+    dustUniforms,
+    dustPoints,
     scaleRefGroup,
     updateLightShaftsGeometry
   };

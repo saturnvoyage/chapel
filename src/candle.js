@@ -573,10 +573,12 @@ export class CandleSystem {
     const outerFlame = new THREE.Mesh(outerFlameGeo, outerFlameMat);
     root.add(outerFlame);
 
-    const light = new THREE.PointLight('#ffa942', 3.2, 12.2, 1.7);
+    const light = new THREE.PointLight('#ff9e3b', 1.65, 7.6, 2.0);
     light.castShadow = true;
     light.shadow.mapSize.set(1024, 1024);
-    light.shadow.bias = -0.0005;
+    light.shadow.radius = 4.5;
+    light.shadow.bias = -0.0006;
+    light.shadow.normalBias = 0.016;
     root.add(light);
 
     // 24 curling post-snuff smoke wisps
@@ -638,7 +640,7 @@ export class CandleSystem {
     c.wickGroup.position.y = topY - 0.001;
     c.innerFlame.position.set(0, topY + 0.006, 0);
     c.outerFlame.position.set(0, topY + 0.006, 0);
-    c.light.position.set(0, topY + 0.040, 0.015);
+    c.light.position.set(0, topY + 0.045, 0.068);
 
     const spread = 0.58 + bp * 0.72;
     const thick = 0.4 + bp * 1.45;
@@ -701,13 +703,13 @@ export class CandleSystem {
       const t = elapsed + c.phase;
       const swayX = Math.sin(t * 2.4) * 0.008 * (0.35 + w);
       const swayZ = Math.cos(t * 2.0) * 0.007 * (0.35 + w);
-      c.light.position.set(swayX, c.trayTop + c.height + 0.040, 0.015 + swayZ);
+      c.light.position.set(swayX, c.trayTop + c.height + 0.045, 0.068 + swayZ);
 
       const flicker = 1.0 + Math.sin(t * 5.2) * 0.065 + Math.cos(t * 12.1) * 0.028 + Math.sin(t * 19.3) * 0.012;
       const burnScale = 0.88 + 0.12 * (c.height / INITIAL_CANDLE_H);
-      const dayInteraction = THREE.MathUtils.lerp(1.55, 3.35, candleDominance);
+      const dayInteraction = THREE.MathUtils.lerp(0.85, 1.80, candleDominance);
       c.light.intensity = dayInteraction * flicker * burnScale * c.litLevel;
-      c.light.distance = THREE.MathUtils.lerp(6.0, 12.6, candleDominance);
+      c.light.distance = THREE.MathUtils.lerp(4.8, 7.8, candleDominance);
 
       // Glowing carbon ember tip pulses when lit and lingers as a dying coal after snuffing
       const emberPulse = 0.88 + 0.20 * Math.sin(t * 7.2);

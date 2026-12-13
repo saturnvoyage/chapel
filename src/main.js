@@ -138,6 +138,7 @@ const audioEngine = new ChapelAudioEngine();
 let useComposer = true;
 function setQualityMode(mode) {
   candleSys.setQuality(mode);
+  atmosphere.setQuality(mode);
   if (mode === 'high') {
     const pr = Math.min(window.devicePixelRatio, 2);
     renderer.setPixelRatio(pr);
@@ -181,6 +182,7 @@ function animate() {
   filmicPass.uniforms.uTime.value = elapsed;
 
   const heightChanged = candleSys.update(dt, elapsed, atmosphere.candleDominance);
+  atmosphere.updateDynamic(elapsed, candleSys);
   audioEngine.updateDynamic(candleSys.sharedUniforms.uWind.value, candleSys.anyLit());
   ui.update(dt, heightChanged);
 

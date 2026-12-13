@@ -2,7 +2,7 @@
 
 *Quam dilecta tabernacula tua, Domine virtutum!* — “How lovely is your dwelling place, O Lord of hosts!” (Psalm 84:1).
 
-A modular, zero-bundler WebGL2 / Three.js scene of symmetrical natural beeswax altar candles inside a small stone Catholic chapel (`8.0 m × 20.0 m × 5.4 m` ribbed Gothic vault), built for direct deployment on GitHub Pages.
+A modular, zero-bundler WebGL2 / Three.js scene of symmetrical natural beeswax altar candles inside a small stone Catholic chapel (`5.8 m × 13.2 m × 4.75 m` ribbed Gothic vault), built for direct deployment on GitHub Pages.
 
 Live Site: https://saturnvoyage.github.io/chapel/
 

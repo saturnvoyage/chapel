@@ -26,51 +26,51 @@ export function setupUI({ camera, controls, chapel, candleSys, atmosphere, audio
     const candleTopY = CHAPEL_DIMS.ALTAR_TOP_Y + 0.178 + leftH;
     const kneelH = Math.min(eyeH, 1.12);
     const t = I18N[lang];
+    const altarLookZ = CHAPEL_DIMS.ALTAR_Z - 0.20;
+    const candleWorldZ = CHAPEL_DIMS.ALTAR_Z + 0.22;
     return {
       humanStand: {
-        ...poseFromEyeAndLook(new THREE.Vector3(0.0, eyeH, -2.2), new THREE.Vector3(0.0, 1.85, -8.5)),
+        ...poseFromEyeAndLook(new THREE.Vector3(0.0, eyeH, -0.4), new THREE.Vector3(0.0, 1.82, altarLookZ)),
         fov: 48,
-        desc: t.desc_stand
+        label: t.cam_stand
       },
       humanKneel: {
-        ...poseFromEyeAndLook(new THREE.Vector3(-1.32, kneelH, -5.05), new THREE.Vector3(0.0, 1.92, -8.5)),
+        ...poseFromEyeAndLook(new THREE.Vector3(-1.05, kneelH, -2.85), new THREE.Vector3(0.0, 1.86, altarLookZ)),
         fov: 48,
-        desc: t.desc_kneel
+        label: t.cam_kneel
       },
       lookBackDoor: {
-        ...poseFromEyeAndLook(new THREE.Vector3(0.0, eyeH, -6.2), new THREE.Vector3(0.0, 1.75, 9.8)),
+        ...poseFromEyeAndLook(new THREE.Vector3(0.0, eyeH, -3.5), new THREE.Vector3(0.0, 1.65, CHAPEL_DIMS.ROOM_ENTRY_Z - 0.2)),
         fov: 50,
-        desc: t.desc_door
+        label: t.cam_door
       },
       panoramaCenter: {
-        ...poseFromEyeAndLook(new THREE.Vector3(0.0, eyeH, 0.2), new THREE.Vector3(0.0, 1.95, -8.5)),
+        ...poseFromEyeAndLook(new THREE.Vector3(0.0, eyeH, 1.35), new THREE.Vector3(0.0, 1.88, altarLookZ)),
         fov: 54,
-        desc: t.desc_center
+        label: t.cam_center
       },
       candleClose: {
         ...poseFromEyeAndLook(
-          new THREE.Vector3(-0.36, candleTopY + 0.01, -7.52),
-          new THREE.Vector3(-CHAPEL_DIMS.CANDLE_X, candleTopY - 0.02, -8.13)
+          new THREE.Vector3(-0.36, candleTopY + 0.01, candleWorldZ + 0.60),
+          new THREE.Vector3(-CHAPEL_DIMS.CANDLE_X, candleTopY - 0.02, candleWorldZ)
         ),
         fov: 42,
-        desc: t.desc_candle
+        label: t.cam_candle
       },
       candleTop: {
         ...poseFromEyeAndLook(
-          new THREE.Vector3(-0.38, candleTopY + 0.28, -7.68),
-          new THREE.Vector3(-CHAPEL_DIMS.CANDLE_X, candleTopY - 0.01, -8.13)
+          new THREE.Vector3(-0.38, candleTopY + 0.28, candleWorldZ + 0.44),
+          new THREE.Vector3(-CHAPEL_DIMS.CANDLE_X, candleTopY - 0.01, candleWorldZ)
         ),
         fov: 42,
-        desc: t.desc_pool
+        label: t.cam_pool
       }
     };
   }
 
   function refreshStatusBar() {
-    const t = I18N[lang];
     const p = getPresets(currentEyeHeight)[activePreset];
-    document.getElementById('statusBox').innerHTML =
-      `<strong>${t.status_prefix}</strong>${p.desc}<br />${t.status_hint}`;
+    document.getElementById('statusBox').textContent = p.label;
   }
 
   function refreshAtmosphereLabels() {
