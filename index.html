@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chapel Beeswax Candle · 礼拜堂长蜂蜡烛</title>
+  <link rel="stylesheet" href="./css/style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="canvas-wrap"></div>
+
+  <!-- Top-right minimal icon dock -->
+  <div class="icon-dock">
+    <button class="icon-btn" id="btnMenuCamera" data-menu="menuCamera" title="视角与机位">
+      <svg viewBox="0 0 24 24">
+        <path d="M2.5 12s3.5-6.2 9.5-6.2S21.5 12 21.5 12s-3.5 6.2-9.5 6.2S2.5 12 2.5 12z"/>
+        <circle cx="12" cy="12" r="2.7"/>
+      </svg>
+    </button>
+
+    <button class="icon-btn has-on" id="btnMenuIgnite" data-menu="menuIgnite" title="蜡烛点燃与熄灭">
+      <span class="dot"></span>
+      <svg viewBox="0 0 24 24">
+        <path d="M12 2.8c2.2 3.1 3.7 5.5 3.7 7.8a3.7 3.7 0 1 1-7.4 0c0-2.3 1.5-4.7 3.7-7.8z"/>
+        <path d="M9.5 14.8h5v6.4h-5z"/>
+        <path d="M7.5 21.2h9"/>
+      </svg>
+    </button>
+
+    <button class="icon-btn" id="btnMenuTime" data-menu="menuTime" title="时刻、天象与日月光">
+      <svg viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="4.3"/>
+        <path d="M12 2.5v2.2M12 19.3v2.2M4.8 4.8l1.6 1.6M17.6 17.6l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.8 19.2l1.6-1.6M17.6 6.4l1.6-1.6"/>
+      </svg>
+    </button>
+
+    <button class="icon-btn" id="btnMenuPhysics" data-menu="menuPhysics" title="蜡烛物理与后期参数">
+      <svg viewBox="0 0 24 24">
+        <path d="M4 6h16M4 12h16M4 18h16"/>
+        <circle cx="9" cy="6" r="2.1" fill="var(--panel)"/>
+        <circle cx="15" cy="12" r="2.1" fill="var(--panel)"/>
+        <circle cx="10.5" cy="18" r="2.1" fill="var(--panel)"/>
+      </svg>
+    </button>
+
+    <button class="icon-btn" id="btnMenuAudio" data-menu="menuAudio" title="声景：烛声、风雨与格里高利圣咏">
+      <span class="dot"></span>
+      <svg viewBox="0 0 24 24">
+        <path d="M11 5L6 9H3v6h3l5 4V5z"/>
+        <path d="M15.5 8.5a5 5 0 0 1 0 7"/>
+        <path d="M18.3 5.8a8.8 8.8 0 0 1 0 12.4"/>
+      </svg>
+    </button>
+
+    <button class="icon-btn lang-btn" id="btnLang" title="Switch Language / 切换语言">EN</button>
+  </div>
+
+  <!-- Popover 1: Camera Stations -->
+  <div class="popover" id="menuCamera">
+    <h3 data-i18n="title_camera">观察视角（原地 360° 环视）</h3>
+    <div class="grid-btns" id="camBar">
+      <button data-preset="humanStand" class="active" data-i18n="cam_stand">1 · 真人站立</button>
+      <button data-preset="humanKneel" data-i18n="cam_kneel">2 · 跪凳视角</button>
+      <button data-preset="lookBackDoor" data-i18n="cam_door">3 · 反望入口门</button>
+      <button data-preset="panoramaCenter" data-i18n="cam_center">4 · 中堂环视</button>
+      <button data-preset="candleClose" data-i18n="cam_candle">5 · 长烛近景</button>
+      <button data-preset="candleTop" data-i18n="cam_pool">6 · 熔池俯视</button>
+    </div>
+    <div class="divider"></div>
+    <div class="ctrl">
+      <label><span data-i18n="lbl_eye">真人眼高基准</span><span id="eyeVal">1.68 m</span></label>
+      <input id="eyeSlider" type="range" min="1.48" max="1.80" step="0.01" value="1.68" />
+    </div>
+    <div class="row-btns" style="margin-top:8px;margin-bottom:0;">
+      <button id="toggleScaleRef" data-i18n="scale_off">人体身高标尺 (1.80m)：关</button>
+    </div>
+  </div>
+
+  <!-- Popover 2: Ignition -->
+  <div class="popover" id="menuIgnite">
+    <h3 data-i18n="title_ignite">蜡烛点燃状态</h3>
+    <div class="row-btns">
+      <button id="btnLightAll" class="active" data-i18n="light_all">全部点燃</button>
+      <button id="btnSnuffAll" data-i18n="snuff_all">全部熄灭</button>
+    </div>
+    <div class="row-btns">
+      <button id="btnToggleLeft" class="active" data-i18n="left_lit">左烛：已点燃</button>
+      <button id="btnToggleRight" class="active" data-i18n="right_lit">右烛：已点燃</button>
+    </div>
+    <div class="divider"></div>
+    <div class="row-btns" style="margin-bottom:0;">
+      <button id="burnToggleBtn" class="active" data-i18n="burn_on">燃耗变短：进行中</button>
+      <button id="relitBtn" data-i18n="relit_new">换新长烛</button>
+    </div>
+  </div>
+
+  <!-- Popover 3: Time & Weather -->
+  <div class="popover" id="menuTime">
+    <h3 data-i18n="title_time">时刻、天象与日月光</h3>
+    <div class="row-btns" id="timePresets">
+      <button data-hour="7.2" data-i18n="t_dawn">晨祷</button>
+      <button data-hour="13.0" data-i18n="t_noon">正午</button>
+      <button data-hour="18.2" data-i18n="t_dusk">暮色</button>
+      <button data-hour="22.8" class="active" data-i18n="t_night">深夜</button>
+    </div>
+    <div class="ctrl">
+      <label><span data-i18n="lbl_clock">当前时刻</span><span id="hourVal">22:48 · 深夜</span></label>
+      <input id="hourSlider" type="range" min="0" max="24" step="0.05" value="22.8" />
+    </div>
+    <div class="divider"></div>
+    <div class="ctrl">
+      <label><span data-i18n="lbl_weather">室外天象</span><span id="weatherVal">晴朗（有日月光）</span></label>
+      <div class="row-btns" id="weatherBar" style="margin-bottom:0;">
+        <button data-weather="clear" class="active" data-i18n="w_clear">晴朗</button>
+        <button data-weather="dark" data-i18n="w_dark">阴沉/无月</button>
+        <button data-weather="rain" data-i18n="w_rain">细雨</button>
+      </div>
+    </div>
+    <div class="ctrl" style="margin-top:9px;">
+      <label><span data-i18n="lbl_shaft">阳光 / 月光透射强度</span><span id="shaftVal">0.85</span></label>
+      <input id="shaftSlider" type="range" min="0.00" max="1.40" step="0.05" value="0.85" />
+    </div>
+  </div>
+
+  <!-- Popover 4: Physics & Post-processing -->
+  <div class="popover" id="menuPhysics">
+    <h3 data-i18n="title_physics">蜂蜡物理与光学参数</h3>
+    <div class="ctrl">
+      <label><span data-i18n="lbl_height">剩余烛高</span><span id="candleHVal">0.540 m</span></label>
+      <input id="candleHSlider" type="range" min="0.14" max="0.68" step="0.002" value="0.54" />
+    </div>
+    <div class="ctrl">
+      <label><span data-i18n="lbl_burnrate">燃耗加速倍率</span><span id="burnRateVal">60×</span></label>
+      <input id="burnRateSlider" type="range" min="0" max="300" step="5" value="60" />
+    </div>
+    <div class="ctrl">
+      <label><span data-i18n="lbl_sss">蜂蜡三通道透射</span><span id="sssVal">1.18</span></label>
+      <input id="sssSlider" type="range" min="0.30" max="2.00" step="0.05" value="1.18" />
+    </div>
+    <div class="ctrl">
+      <label><span data-i18n="lbl_frost">表层白霜与蜡泪</span><span id="frostVal">0.62</span></label>
+      <input id="frostSlider" type="range" min="0.00" max="1.20" step="0.05" value="0.62" />
+    </div>
+    <div class="ctrl">
+      <label><span data-i18n="lbl_pool">液蜡镜面与倒影</span><span id="poolVal">0.90</span></label>
+      <input id="poolSlider" type="range" min="0.10" max="1.60" step="0.05" value="0.90" />
+    </div>
+    <div class="ctrl">
+      <label><span data-i18n="lbl_wind">微风与烛焰灵动度</span><span id="windVal">0.46</span></label>
+      <input id="windSlider" type="range" min="0.00" max="1.20" step="0.04" value="0.46" />
+    </div>
+    <div class="divider"></div>
+    <div class="ctrl">
+      <label><span data-i18n="lbl_bloom">高光柔晕 (Bloom)</span><span id="bloomVal">0.36</span></label>
+      <input id="bloomSlider" type="range" min="0.00" max="0.85" step="0.02" value="0.36" />
+    </div>
+  </div>
+
+  <!-- Popover 5: Soundscape -->
+  <div class="popover" id="menuAudio">
+    <h3 data-i18n="title_audio">礼拜堂声景</h3>
+    <div class="audio-row">
+      <span data-i18n="lbl_ambient_sound">环境声（烛声、风声与雨声）</span>
+      <button id="btnAmbientAudio" data-i18n="off">关闭</button>
+    </div>
+    <div class="ctrl">
+      <label><span data-i18n="lbl_ambient_vol">环境声音量</span><span id="ambVolVal">68%</span></label>
+      <input id="ambVolSlider" type="range" min="0" max="1" step="0.02" value="0.68" />
+    </div>
+    <p class="sub-note" data-i18n="note_env_sync">风声自动同步“微风灵动度”，切换“细雨”天象时自动混入窗外雨声。</p>
+    <div class="divider"></div>
+    <div class="audio-row">
+      <span data-i18n="lbl_sacred_music">格里高利圣咏（多利亚调式）</span>
+      <button id="btnSacredAudio" data-i18n="off">关闭</button>
+    </div>
+    <div class="ctrl">
+      <label><span data-i18n="lbl_sacred_vol">圣咏音量</span><span id="sacVolVal">58%</span></label>
+      <input id="sacVolSlider" type="range" min="0" max="1" step="0.02" value="0.58" />
+    </div>
+  </div>
+
+  <div class="info-foot" id="statusBox"></div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

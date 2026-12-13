@@ -1,0 +1,91 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+
+import { buildChapel } from './chapel.js';
+import { CandleSystem } from './candle.js';
+import { AtmosphereController } from './atmosphere.js';
+import { ChapelAudioEngine } from './audio.js';
+import { setupUI, PIVOT_EPS } from './ui.js';
+
+const container = document.getElementById('canvas-wrap');
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.AgXToneMapping;
+renderer.toneMappingExposure = 1.06;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+container.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#040406');
+const sceneFog = new THREE.FogExp2('#040406', 0.015);
+scene.fog = sceneFog;
+
+const camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.03, 60);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.07;
+controls.enablePan = false;
+controls.enableZoom = false;
+controls.minDistance = PIVOT_EPS;
+controls.maxDistance = PIVOT_EPS;
+controls.minAzimuthAngle = -Infinity;
+controls.maxAzimuthAngle = Infinity;
+controls.minPolarAngle = 0.06;
+controls.maxPolarAngle = Math.PI - 0.06;
+
+// Stage 3 Post-processing: high-threshold gentle Bloom + AgX OutputPass
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+
+const bloomPass = new UnrealBloomPass(
+  new THREE.Vector2(window.innerWidth, window.innerHeight),
+  0.36, // subtle halo strength
+  0.45, // soft radius
+  1.12  // high threshold: only flame core & sharp gold/brass highlights bloom
+);
+composer.addPass(bloomPass);
+composer.addPass(new OutputPass());
+
+// Assemble modular scene systems
+const chapel = buildChapel(scene);
+const candleSys = new CandleSystem(scene, chapel.altarGroup, chapel.brassMat);
+const atmosphere = new AtmosphereController(scene, sceneFog, chapel, candleSys.sharedUniforms);
+const audioEngine = new ChapelAudioEngine();
+const ui = setupUI({ camera, controls, chapel, candleSys, atmosphere, audioEngine, bloomPass });
+
+const clock = new THREE.Clock();
+
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  const elapsed = clock.getElapsedTime();
+
+  chapel.windowUniforms.uTime.value = elapsed;
+  chapel.shaftUniforms.uTime.value = elapsed;
+
+  const heightChanged = candleSys.update(dt, elapsed, atmosphere.candleDominance);
+  audioEngine.updateDynamic(candleSys.sharedUniforms.uWind.value, candleSys.anyLit(), atmosphere.weather);
+  ui.update(dt, heightChanged);
+
+  controls.update();
+  composer.render();
+}
+
+window.addEventListener('resize', () => {
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  renderer.setSize(w, h);
+  composer.setSize(w, h);
+});
+
+animate();
