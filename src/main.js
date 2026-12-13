@@ -5,7 +5,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
-import { createChapelEnvMap } from './envmap.js';
+import { createChapelEnvMap, loadChapelPhotoEnvMap } from './envmap.js';
 import { buildChapel } from './chapel.js';
 import { CandleSystem } from './candle.js';
 import { AtmosphereController } from './atmosphere.js';
@@ -25,7 +25,12 @@ container.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#040406');
-scene.environment = createChapelEnvMap(renderer);
+const fallbackEnv = createChapelEnvMap(renderer);
+scene.environment = fallbackEnv;
+loadChapelPhotoEnvMap(renderer, './assets/chapel_env.webp', (photoEnv) => {
+  scene.environment = photoEnv;
+  fallbackEnv.dispose();
+});
 scene.environmentIntensity = 0.42;
 const sceneFog = new THREE.FogExp2('#040406', 0.015);
 scene.fog = sceneFog;
@@ -96,7 +101,7 @@ function animate() {
   chapel.shaftUniforms.uTime.value = elapsed;
 
   const heightChanged = candleSys.update(dt, elapsed, atmosphere.candleDominance);
-  audioEngine.updateDynamic(candleSys.sharedUniforms.uWind.value, candleSys.anyLit(), atmosphere.weather);
+  audioEngine.updateDynamic(candleSys.sharedUniforms.uWind.value, candleSys.anyLit());
   ui.update(dt, heightChanged);
 
   controls.update();

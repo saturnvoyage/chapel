@@ -330,28 +330,32 @@ export function buildChapel(scene) {
   const shaftGeo = new THREE.CylinderGeometry(0.28, 0.72, 5.2, 16, 1, true);
   const patchGeo = new THREE.PlaneGeometry(1.15, 0.72);
 
-  for (const zWin of WINDOW_ZS) {
-    const beam = new THREE.Mesh(shaftGeo, shaftMat);
-    lightShaftGroup.add(beam);
+  // Symmetric volumetric shafts & floor light patches on BOTH left (-1) and right (+1) walls
+  for (const sideSign of [-1, 1]) {
+    for (const zWin of WINDOW_ZS) {
+      const beam = new THREE.Mesh(shaftGeo, shaftMat);
+      lightShaftGroup.add(beam);
 
-    const patch = new THREE.Mesh(patchGeo, floorPatchMat);
-    patch.rotation.x = -Math.PI / 2;
-    patch.position.y = 0.012;
-    lightShaftGroup.add(patch);
+      const patch = new THREE.Mesh(patchGeo, floorPatchMat);
+      patch.rotation.x = -Math.PI / 2;
+      patch.position.y = 0.012;
+      lightShaftGroup.add(patch);
 
-    shaftItems.push({ zWin, beam, patch });
+      shaftItems.push({ sideSign, zWin, beam, patch });
+    }
   }
 
-  function updateLightShaftsGeometry(fromLeftSide, slantAngleRad) {
-    const sign = fromLeftSide ? -1 : 1;
-    const winX = sign * (ROOM_HALF_W - 0.06);
+  function updateLightShaftsGeometry(slantAngleRad) {
     const winY = 2.08;
-    const dx = -sign * Math.cos(slantAngleRad);
-    const dy = -Math.sin(slantAngleRad);
-    const dir = new THREE.Vector3(dx, dy, 0.10).normalize();
     const up = new THREE.Vector3(0, 1, 0);
 
     for (const item of shaftItems) {
+      const sign = item.sideSign;
+      const winX = sign * (ROOM_HALF_W - 0.06);
+      const dx = -sign * Math.cos(slantAngleRad);
+      const dy = -Math.sin(slantAngleRad);
+      const dir = new THREE.Vector3(dx, dy, 0.0).normalize();
+
       const start = new THREE.Vector3(winX, winY, item.zWin);
       const mid = start.clone().addScaledVector(dir, 5.2 * 0.45);
       item.beam.position.copy(mid);
@@ -359,7 +363,7 @@ export function buildChapel(scene) {
 
       const tFloor = (0.015 - start.y) / dir.y;
       const hitX = THREE.MathUtils.clamp(start.x + dir.x * tFloor, -ROOM_HALF_W + 0.5, ROOM_HALF_W - 0.5);
-      const hitZ = start.z + dir.z * tFloor;
+      const hitZ = start.z;
       item.patch.position.set(hitX, 0.014, hitZ);
     }
   }
@@ -621,17 +625,46 @@ export function buildChapel(scene) {
   scaleRefGroup.add(headWire);
 
 
-  // 阶段四：可选公版高清画作（assets/icon.webp, assets/annunciation.webp）与雕像精模（assets/statue.glb）无缝替换钩子
+  // 阶段四：公版高清画作（assets/icon.webp, assets/annunciation.webp）与高解析度雕像（assets/statue.glb）在线对齐加载
+  const OPTICAL_CENTER_Y = 0.99; // 与中龛 1.38m 雕像（0.30 -> 1.68m）视觉中线对齐
+
+  function fitNicheArtwork(frameMesh, artMesh, tex, maxW, maxH, border = 0.068) {
+    const aspect = (tex.image && tex.image.height) ? (tex.image.width / tex.image.height) : 0.75;
+    let w = maxW;
+    let h = w / aspect;
+    if (h > maxH) {
+      h = maxH;
+      w = h * aspect;
+    }
+    artMesh.geometry.dispose();
+    artMesh.geometry = new THREE.PlaneGeometry(w, h);
+    artMesh.position.y = OPTICAL_CENTER_Y;
+
+    frameMesh.geometry.dispose();
+    frameMesh.geometry = new THREE.BoxGeometry(w + border, h + border, 0.04);
+    frameMesh.position.y = OPTICAL_CENTER_Y;
+  }
+
   const texLoader = new THREE.TextureLoader();
   texLoader.load('./assets/icon.webp', (tex) => {
     tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 8;
+    fitNicheArtwork(iconFrame, iconArt, tex, 0.50, 0.96, 0.068);
     iconArt.material.map = tex;
+    iconArt.material.roughnessMap = null;
+    iconArt.material.metalness = 0.34;
+    iconArt.material.roughness = 0.44;
+    iconArt.material.bumpScale = 0.004;
     iconArt.material.needsUpdate = true;
   }, undefined, () => {});
 
   texLoader.load('./assets/annunciation.webp', (tex) => {
     tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 8;
+    fitNicheArtwork(annunFrame, annunArt, tex, 0.50, 1.06, 0.068);
     annunArt.material.map = tex;
+    annunArt.material.roughness = 0.46;
+    annunArt.material.metalness = 0.06;
     annunArt.material.needsUpdate = true;
   }, undefined, () => {});
 
@@ -642,11 +675,17 @@ export function buildChapel(scene) {
     const size = box.getSize(new THREE.Vector3());
     const scale = 1.38 / Math.max(0.001, size.y);
     model.scale.setScalar(scale);
-    model.position.set(0, 0.30, 0.04);
+    const scaledBox = new THREE.Box3().setFromObject(model);
+    const center = scaledBox.getCenter(new THREE.Vector3());
+    model.position.set(-center.x, 0.30 - scaledBox.min.y, 0.04 - center.z);
     model.traverse((n) => {
       if (n.isMesh) {
         n.castShadow = true;
         n.receiveShadow = true;
+        if (n.geometry && n.geometry.attributes && n.geometry.attributes.color && n.material) {
+          n.material.vertexColors = true;
+          n.material.needsUpdate = true;
+        }
       }
     });
     reredosGroup.remove(statueRobe);

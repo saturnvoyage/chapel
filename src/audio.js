@@ -1,10 +1,18 @@
 export class ChapelAudioEngine {
   constructor() {
     this.ctx = null;
-    this.ambientOn = false;
+
+    // Independent soundscape channels
+    this.candleOn = false;
+    this.windOn = false;
+    this.rainOn = false;
     this.chantOn = false;
-    this.ambientVol = 0.68;
+
+    this.candleVol = 0.70;
+    this.windVol = 0.60;
+    this.rainVol = 0.55;
     this.chantVol = 0.58;
+
     this.crackleTimer = null;
     this.chantTimer = null;
     this.phraseIdx = 0;
@@ -20,6 +28,10 @@ export class ChapelAudioEngine {
     if (this.ctx.state === 'suspended') {
       this.ctx.resume();
     }
+  }
+
+  anyActive() {
+    return this.candleOn || this.windOn || this.rainOn || this.chantOn;
   }
 
   createStoneReverb(seconds = 4.8, decay = 2.35) {
@@ -46,10 +58,7 @@ export class ChapelAudioEngine {
     this.reverb.connect(this.reverbGain);
     this.reverbGain.connect(ctx.destination);
 
-    this.ambBus = ctx.createGain();
-    this.ambBus.gain.value = 0.0;
-    this.ambBus.connect(ctx.destination);
-
+    // Shared pink noise buffer
     const noiseLen = ctx.sampleRate * 4;
     const pinkBuf = ctx.createBuffer(1, noiseLen, ctx.sampleRate);
     const pd = pinkBuf.getChannelData(0);
@@ -62,6 +71,30 @@ export class ChapelAudioEngine {
       pd[i] = (b0 + b1 + b2 + w * 0.025) * 0.65;
     }
 
+    // 1) Candle warmth & crackle bus
+    this.candleBus = ctx.createGain();
+    this.candleBus.gain.value = 0.0;
+    this.candleBus.connect(ctx.destination);
+
+    const candleSrc = ctx.createBufferSource();
+    candleSrc.buffer = pinkBuf;
+    candleSrc.loop = true;
+    const candleFilter = ctx.createBiquadFilter();
+    candleFilter.type = 'bandpass';
+    candleFilter.frequency.value = 920;
+    candleFilter.Q.value = 1.1;
+    this.candleBedGain = ctx.createGain();
+    this.candleBedGain.gain.value = 0.085;
+    candleSrc.connect(candleFilter);
+    candleFilter.connect(this.candleBedGain);
+    this.candleBedGain.connect(this.candleBus);
+    candleSrc.start();
+
+    // 2) Wind / chapel draft bus
+    this.windBus = ctx.createGain();
+    this.windBus.gain.value = 0.0;
+    this.windBus.connect(ctx.destination);
+
     const windSrc = ctx.createBufferSource();
     windSrc.buffer = pinkBuf;
     windSrc.loop = true;
@@ -69,8 +102,8 @@ export class ChapelAudioEngine {
     this.windFilter.type = 'bandpass';
     this.windFilter.frequency.value = 185;
     this.windFilter.Q.value = 2.6;
-    this.windGain = ctx.createGain();
-    this.windGain.gain.value = 0.22;
+    this.windModGain = ctx.createGain();
+    this.windModGain.gain.value = 0.28;
 
     const windLfo = ctx.createOscillator();
     windLfo.frequency.value = 0.14;
@@ -81,9 +114,14 @@ export class ChapelAudioEngine {
     windLfo.start();
 
     windSrc.connect(this.windFilter);
-    this.windFilter.connect(this.windGain);
-    this.windGain.connect(this.ambBus);
+    this.windFilter.connect(this.windModGain);
+    this.windModGain.connect(this.windBus);
     windSrc.start();
+
+    // 3) Outdoor rain bus (low exterior rumble + leaded-glass pattering)
+    this.rainBus = ctx.createGain();
+    this.rainBus.gain.value = 0.0;
+    this.rainBus.connect(ctx.destination);
 
     const rainSrc = ctx.createBufferSource();
     rainSrc.buffer = pinkBuf;
@@ -96,30 +134,16 @@ export class ChapelAudioEngine {
     rainGlass.frequency.value = 2300;
     rainGlass.Q.value = 0.7;
 
-    this.rainGain = ctx.createGain();
-    this.rainGain.gain.value = 0.0;
+    const rainMix = ctx.createGain();
+    rainMix.gain.value = 0.36;
     rainSrc.connect(rainLow);
     rainSrc.connect(rainGlass);
-    rainLow.connect(this.rainGain);
-    rainGlass.connect(this.rainGain);
-    this.rainGain.connect(this.ambBus);
+    rainLow.connect(rainMix);
+    rainGlass.connect(rainMix);
+    rainMix.connect(this.rainBus);
     rainSrc.start();
 
-    const candleSrc = ctx.createBufferSource();
-    candleSrc.buffer = pinkBuf;
-    candleSrc.loop = true;
-    const candleFilter = ctx.createBiquadFilter();
-    candleFilter.type = 'bandpass';
-    candleFilter.frequency.value = 920;
-    candleFilter.Q.value = 1.1;
-    this.candleNoiseGain = ctx.createGain();
-    this.candleNoiseGain.gain.value = 0.06;
-    candleSrc.connect(candleFilter);
-    candleFilter.connect(this.candleNoiseGain);
-    this.candleNoiseGain.connect(this.ambBus);
-    candleSrc.start();
-
-    // Gregorian Chant (Mode I Dorian unison male choir formant synthesis)
+    // 4) Gregorian Chant (Mode I Dorian unison male choir formant synthesis)
     this.chantBus = ctx.createGain();
     this.chantBus.gain.value = 0.0;
     this.chantBus.connect(this.reverb);
@@ -231,7 +255,7 @@ export class ChapelAudioEngine {
   }
 
   triggerCrackle(anyLit) {
-    if (!this.ctx || !this.ambientOn || !anyLit) return;
+    if (!this.ctx || !this.candleOn || !anyLit) return;
     const ctx = this.ctx;
     const now = ctx.currentTime;
     const dur = 0.018 + Math.random() * 0.025;
@@ -247,28 +271,44 @@ export class ChapelAudioEngine {
     bp.frequency.value = 1800 + Math.random() * 1900;
     bp.Q.value = 2.0;
     const g = ctx.createGain();
-    g.gain.value = (0.04 + Math.random() * 0.07) * this.ambientVol;
+    g.gain.value = (0.05 + Math.random() * 0.08) * this.candleVol;
     src.connect(bp);
     bp.connect(g);
-    g.connect(this.ambBus);
+    g.connect(this.candleBus);
     src.start(now);
   }
 
-  toggleAmbient(anyLitFn) {
+  toggleCandle(anyLitFn) {
     this.ensureContext();
-    this.ambientOn = !this.ambientOn;
+    this.candleOn = !this.candleOn;
     const now = this.ctx.currentTime;
-    this.ambBus.gain.cancelScheduledValues(now);
-    this.ambBus.gain.linearRampToValueAtTime(this.ambientOn ? this.ambientVol : 0.0, now + 0.6);
+    this.candleBus.gain.cancelScheduledValues(now);
+    this.candleBus.gain.linearRampToValueAtTime(this.candleOn ? this.candleVol : 0.0, now + 0.45);
 
-    if (this.ambientOn && !this.crackleTimer) {
+    if (this.candleOn && !this.crackleTimer) {
       this.crackleTimer = setInterval(() => {
-        if (Math.random() < 0.42) this.triggerCrackle(anyLitFn());
-      }, 680);
-    } else if (!this.ambientOn && this.crackleTimer) {
+        if (Math.random() < 0.45) this.triggerCrackle(anyLitFn());
+      }, 640);
+    } else if (!this.candleOn && this.crackleTimer) {
       clearInterval(this.crackleTimer);
       this.crackleTimer = null;
     }
+  }
+
+  toggleWind() {
+    this.ensureContext();
+    this.windOn = !this.windOn;
+    const now = this.ctx.currentTime;
+    this.windBus.gain.cancelScheduledValues(now);
+    this.windBus.gain.linearRampToValueAtTime(this.windOn ? this.windVol : 0.0, now + 0.55);
+  }
+
+  toggleRain() {
+    this.ensureContext();
+    this.rainOn = !this.rainOn;
+    const now = this.ctx.currentTime;
+    this.rainBus.gain.cancelScheduledValues(now);
+    this.rainBus.gain.linearRampToValueAtTime(this.rainOn ? this.rainVol : 0.0, now + 0.65);
   }
 
   toggleChant() {
@@ -289,15 +329,33 @@ export class ChapelAudioEngine {
     }
   }
 
-  updateDynamic(windVal, anyLit, weatherMode) {
+  updateDynamic(windVal, anyLit) {
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
-    const rainBoost = weatherMode === 'rain' ? 0.14 : 0.0;
-    if (this.windGain) this.windGain.gain.setTargetAtTime(0.06 + windVal * 0.28 + rainBoost * 0.4, now, 0.25);
-    if (this.windFilter) this.windFilter.frequency.setTargetAtTime(145 + windVal * 155, now, 0.30);
-    if (this.rainGain) this.rainGain.gain.setTargetAtTime(weatherMode === 'rain' ? 0.32 : 0.0, now, 0.45);
-    if (this.candleNoiseGain) this.candleNoiseGain.gain.setTargetAtTime(anyLit ? 0.065 : 0.0, now, 0.25);
-    if (this.ambientOn && this.ambBus) this.ambBus.gain.setTargetAtTime(this.ambientVol, now, 0.12);
-    if (this.chantOn && this.chantBus) this.chantBus.gain.setTargetAtTime(this.chantVol * 0.78, now, 0.18);
+
+    if (this.candleBedGain) {
+      this.candleBedGain.gain.setTargetAtTime(anyLit ? 0.085 : 0.0, now, 0.25);
+    }
+    if (this.candleOn && this.candleBus) {
+      this.candleBus.gain.setTargetAtTime(this.candleVol, now, 0.12);
+    }
+
+    if (this.windModGain) {
+      this.windModGain.gain.setTargetAtTime(0.10 + windVal * 0.30, now, 0.25);
+    }
+    if (this.windFilter) {
+      this.windFilter.frequency.setTargetAtTime(145 + windVal * 155, now, 0.30);
+    }
+    if (this.windOn && this.windBus) {
+      this.windBus.gain.setTargetAtTime(this.windVol, now, 0.12);
+    }
+
+    if (this.rainOn && this.rainBus) {
+      this.rainBus.gain.setTargetAtTime(this.rainVol, now, 0.15);
+    }
+
+    if (this.chantOn && this.chantBus) {
+      this.chantBus.gain.setTargetAtTime(this.chantVol * 0.78, now, 0.18);
+    }
   }
 }

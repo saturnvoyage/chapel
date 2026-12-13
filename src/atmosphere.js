@@ -36,9 +36,14 @@ export class AtmosphereController {
     this.skyHemi = new THREE.HemisphereLight('#0b1322', '#050404', 0.04);
     scene.add(this.skyHemi);
 
-    this.celestialDir = new THREE.DirectionalLight('#6b93cf', 0.16);
-    this.celestialDir.position.set(-5.0, 4.0, -1.0);
-    scene.add(this.celestialDir);
+    // Symmetric bilateral window directional lights so left & right walls/windows share balanced illumination
+    this.celestialDirLeft = new THREE.DirectionalLight('#6b93cf', 0.08);
+    this.celestialDirLeft.position.set(-6.0, 4.0, -1.2);
+    scene.add(this.celestialDirLeft);
+
+    this.celestialDirRight = new THREE.DirectionalLight('#6b93cf', 0.08);
+    this.celestialDirRight.position.set(6.0, 4.0, -1.2);
+    scene.add(this.celestialDirRight);
 
     this.apply();
   }
@@ -117,16 +122,20 @@ export class AtmosphereController {
       this.chapel.windowUniforms.uRain.value = 0.0;
     }
 
-    const fromLeft = (h >= 12.5 || h < 5.4);
     const dayElevation = (h >= 6.0 && h <= 18.5)
       ? 0.42 + 0.52 * Math.sin(((h - 6.0) / 12.5) * Math.PI)
       : 0.58;
-    this.chapel.updateLightShaftsGeometry(fromLeft, dayElevation);
+    this.chapel.updateLightShaftsGeometry(dayElevation);
 
-    const dirSign = fromLeft ? -1 : 1;
-    this.celestialDir.position.set(dirSign * 6.0, 2.5 + dayElevation * 5.0, -1.2);
-    this.celestialDir.color.copy(dirCol);
-    this.celestialDir.intensity = dirInt * (0.35 + 0.65 * Math.min(1.0, this.shaftIntensity));
+    const dirY = 2.5 + dayElevation * 5.0;
+    const halfDirInt = 0.52 * dirInt * (0.35 + 0.65 * Math.min(1.0, this.shaftIntensity));
+    this.celestialDirLeft.position.set(-6.0, dirY, -1.2);
+    this.celestialDirLeft.color.copy(dirCol);
+    this.celestialDirLeft.intensity = halfDirInt;
+
+    this.celestialDirRight.position.set(6.0, dirY, -1.2);
+    this.celestialDirRight.color.copy(dirCol);
+    this.celestialDirRight.intensity = halfDirInt;
 
     this.skyHemi.color.copy(skyCol);
     this.skyHemi.groundColor.copy(gndCol);
@@ -136,10 +145,10 @@ export class AtmosphereController {
     this.chapel.windowUniforms.uBrightness.value = winBr;
 
     this.chapel.shaftUniforms.uColor.value.copy(shaftCol);
-    this.chapel.shaftUniforms.uOpacity.value = shaftOp;
+    this.chapel.shaftUniforms.uOpacity.value = shaftOp * 0.82;
 
     this.chapel.floorPatchMat.color.copy(shaftCol);
-    this.chapel.floorPatchMat.opacity = shaftOp * 0.72;
+    this.chapel.floorPatchMat.opacity = shaftOp * 0.58;
 
     this.scene.background.copy(bgCol);
     this.sceneFog.color.copy(bgCol);

@@ -175,28 +175,52 @@
   <!-- Popover 5: Soundscape -->
   <div class="popover" id="menuAudio">
     <h3 data-i18n="title_audio">礼拜堂声景</h3>
+
     <div class="audio-row">
-      <span data-i18n="lbl_ambient_sound">环境声（烛声、风声与雨声）</span>
-      <button id="btnAmbientAudio" data-i18n="off">关闭</button>
+      <span data-i18n="lbl_snd_candle">蜡烛微声</span>
+      <button id="btnCandleAudio" data-i18n="off">关闭</button>
     </div>
     <div class="ctrl">
-      <label><span data-i18n="lbl_ambient_vol">环境声音量</span><span id="ambVolVal">68%</span></label>
-      <input id="ambVolSlider" type="range" min="0" max="1" step="0.02" value="0.68" />
+      <label><span data-i18n="lbl_vol">音量</span><span id="candleVolVal">70%</span></label>
+      <input id="candleVolSlider" type="range" min="0" max="1" step="0.02" value="0.70" />
     </div>
-    <p class="sub-note" data-i18n="note_env_sync">风声自动同步“微风灵动度”，切换“细雨”天象时自动混入窗外雨声。</p>
+
     <div class="divider"></div>
+
+    <div class="audio-row">
+      <span data-i18n="lbl_snd_wind">礼拜堂微风声</span>
+      <button id="btnWindAudio" data-i18n="off">关闭</button>
+    </div>
+    <div class="ctrl">
+      <label><span data-i18n="lbl_vol">音量</span><span id="windVolVal">60%</span></label>
+      <input id="windVolSlider" type="range" min="0" max="1" step="0.02" value="0.60" />
+    </div>
+
+    <div class="divider"></div>
+
+    <div class="audio-row">
+      <span data-i18n="lbl_snd_rain">窗外雨声</span>
+      <button id="btnRainAudio" data-i18n="off">关闭</button>
+    </div>
+    <div class="ctrl">
+      <label><span data-i18n="lbl_vol">音量</span><span id="rainVolVal">55%</span></label>
+      <input id="rainVolSlider" type="range" min="0" max="1" step="0.02" value="0.55" />
+    </div>
+
+    <div class="divider"></div>
+
     <div class="audio-row">
       <span data-i18n="lbl_sacred_music">格里高利圣咏（多利亚调式）</span>
       <button id="btnSacredAudio" data-i18n="off">关闭</button>
     </div>
     <div class="ctrl">
-      <label><span data-i18n="lbl_sacred_vol">圣咏音量</span><span id="sacVolVal">58%</span></label>
+      <label><span data-i18n="lbl_vol">音量</span><span id="sacVolVal">58%</span></label>
       <input id="sacVolSlider" type="range" min="0" max="1" step="0.02" value="0.58" />
     </div>
   </div>
 
   <div class="info-foot" id="statusBox"></div>
-  <div class="dev-credit">Hilda Xiao</div>
+  <div class="dev-credit">Soli Deo Gloria · © 2026 Hilda Xiao · MIT License</div>
 
   <script type="module" src="./src/main.js"></script>
 </body>

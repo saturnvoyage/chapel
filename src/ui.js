@@ -99,15 +99,23 @@ export function setupUI({ camera, controls, chapel, candleSys, atmosphere, audio
 
   function updateAudioUI() {
     const t = I18N[lang];
-    const bAmb = document.getElementById('btnAmbientAudio');
-    bAmb.classList.toggle('active', audioEngine.ambientOn);
-    bAmb.textContent = audioEngine.ambientOn ? t.on : t.off;
+    const bCandle = document.getElementById('btnCandleAudio');
+    bCandle.classList.toggle('active', audioEngine.candleOn);
+    bCandle.textContent = audioEngine.candleOn ? t.on : t.off;
+
+    const bWind = document.getElementById('btnWindAudio');
+    bWind.classList.toggle('active', audioEngine.windOn);
+    bWind.textContent = audioEngine.windOn ? t.on : t.off;
+
+    const bRain = document.getElementById('btnRainAudio');
+    bRain.classList.toggle('active', audioEngine.rainOn);
+    bRain.textContent = audioEngine.rainOn ? t.on : t.off;
 
     const bChant = document.getElementById('btnSacredAudio');
     bChant.classList.toggle('active', audioEngine.chantOn);
     bChant.textContent = audioEngine.chantOn ? t.on : t.off;
 
-    document.getElementById('btnMenuAudio').classList.toggle('has-on', audioEngine.ambientOn || audioEngine.chantOn);
+    document.getElementById('btnMenuAudio').classList.toggle('has-on', audioEngine.anyActive());
   }
 
   function applyPreset(key, instant = false) {
@@ -348,22 +356,38 @@ export function setupUI({ camera, controls, chapel, candleSys, atmosphere, audio
     setQualityMode(btn.dataset.quality);
   });
 
-  // Audio controls
-  document.getElementById('btnAmbientAudio').addEventListener('click', () => {
-    audioEngine.toggleAmbient(() => candleSys.anyLit());
+  // Audio controls (4 independent soundscape channels)
+  document.getElementById('btnCandleAudio').addEventListener('click', () => {
+    audioEngine.toggleCandle(() => candleSys.anyLit());
     updateAudioUI();
+  });
+  document.getElementById('candleVolSlider').addEventListener('input', (e) => {
+    audioEngine.candleVol = parseFloat(e.target.value);
+    document.getElementById('candleVolVal').textContent = `${Math.round(audioEngine.candleVol * 100)}%`;
+  });
+
+  document.getElementById('btnWindAudio').addEventListener('click', () => {
+    audioEngine.toggleWind();
+    updateAudioUI();
+  });
+  document.getElementById('windVolSlider').addEventListener('input', (e) => {
+    audioEngine.windVol = parseFloat(e.target.value);
+    document.getElementById('windVolVal').textContent = `${Math.round(audioEngine.windVol * 100)}%`;
+  });
+
+  document.getElementById('btnRainAudio').addEventListener('click', () => {
+    audioEngine.toggleRain();
+    updateAudioUI();
+  });
+  document.getElementById('rainVolSlider').addEventListener('input', (e) => {
+    audioEngine.rainVol = parseFloat(e.target.value);
+    document.getElementById('rainVolVal').textContent = `${Math.round(audioEngine.rainVol * 100)}%`;
   });
 
   document.getElementById('btnSacredAudio').addEventListener('click', () => {
     audioEngine.toggleChant();
     updateAudioUI();
   });
-
-  document.getElementById('ambVolSlider').addEventListener('input', (e) => {
-    audioEngine.ambientVol = parseFloat(e.target.value);
-    document.getElementById('ambVolVal').textContent = `${Math.round(audioEngine.ambientVol * 100)}%`;
-  });
-
   document.getElementById('sacVolSlider').addEventListener('input', (e) => {
     audioEngine.chantVol = parseFloat(e.target.value);
     document.getElementById('sacVolVal').textContent = `${Math.round(audioEngine.chantVol * 100)}%`;
