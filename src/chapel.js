@@ -19,7 +19,7 @@ export const CHAPEL_DIMS = {
   ROOM_ENTRY_Z: 6.60,
   SPRING_Y: 2.75,
   APEX_Y: 4.75,
-  ALTAR_Z: -5.25,
+  ALTAR_Z: -5.50,
   ALTAR_TOP_Y: 0.97,
   CANDLE_X: 0.72
 };
@@ -84,82 +84,117 @@ export function buildChapel(scene) {
   const { ROOM_HALF_W, ROOM_BACK_Z, ROOM_ENTRY_Z, SPRING_Y, APEX_Y, ALTAR_Z, ALTAR_TOP_Y } = CHAPEL_DIMS;
   const ROOM_LEN = ROOM_ENTRY_Z - ROOM_BACK_Z; // 13.2 m
 
-  // --- Materials (Softened AO, balanced limestone tone, warm aged oak patina) ---
+  // --- Materials (Unified aged English Ashlar limestone palette aligned with chapel_env.webp) ---
   const wallMat = new THREE.MeshStandardMaterial({
-    color: '#d4cdc0',
+    color: '#dcd7cd',
     roughness: 1.0,
     metalness: 0.02,
-    normalScale: new THREE.Vector2(0.62, 0.62),
-    aoMapIntensity: 0.34,
+    normalScale: new THREE.Vector2(0.56, 0.56),
+    aoMapIntensity: 0.38,
     vertexColors: true
   });
   loadPBRMaterialSet('stone_wall', wallMat, (rep) => createStoneWallPBR(rep), [1.0, 1.0]);
 
-  // Vault uses 1x1 repeat on material so geometry UVs directly control real stone block scale
   const vaultMat = new THREE.MeshStandardMaterial({
-    color: '#cfc7b9',
+    color: '#d6d1c6',
     roughness: 1.0,
     metalness: 0.02,
-    normalScale: new THREE.Vector2(0.55, 0.55),
-    aoMapIntensity: 0.32,
+    normalScale: new THREE.Vector2(0.50, 0.50),
+    aoMapIntensity: 0.36,
     side: THREE.DoubleSide,
     vertexColors: true
   });
   loadPBRMaterialSet('stone_wall', vaultMat, (rep) => createStoneWallPBR(rep), [1.0, 1.0]);
 
+  // Dressed English limestone for columns, vault ribs, altar & tracery (harmonious pale grey-beige)
   const trimStoneMat = new THREE.MeshStandardMaterial({
-    color: '#c9beaa',
+    color: '#e0dad0',
     roughness: 1.0,
     metalness: 0.02,
-    normalScale: new THREE.Vector2(0.82, 0.82)
+    normalScale: new THREE.Vector2(0.72, 0.72)
   });
   loadPBRMaterialSet('carved_limestone', trimStoneMat, (rep) => createCarvedLimestonePBR(rep), [1.6, 1.6]);
 
   const carvedDarkStoneMat = new THREE.MeshStandardMaterial({
-    color: '#9c917e',
+    color: '#c4bdb0',
     roughness: 1.0,
     metalness: 0.02,
-    normalScale: new THREE.Vector2(0.88, 0.88)
+    normalScale: new THREE.Vector2(0.78, 0.78)
   });
   loadPBRMaterialSet('carved_limestone', carvedDarkStoneMat, (rep) => createCarvedLimestonePBR(rep), [1.8, 1.8]);
 
-  // Deeply shadowed recessed stone for reredos niche backplates
+  // Light-catching pale stone for splayed lancet window sills & reveals (emulates soft sky bounce)
+  const windowSplayMat = new THREE.MeshStandardMaterial({
+    color: '#ebe6dc',
+    roughness: 1.0,
+    metalness: 0.01,
+    normalScale: new THREE.Vector2(0.60, 0.60)
+  });
+  loadPBRMaterialSet('carved_limestone', windowSplayMat, (rep) => createCarvedLimestonePBR(rep), [1.4, 1.4]);
+
   const nicheBackStoneMat = new THREE.MeshStandardMaterial({
-    color: '#635b4e',
+    color: '#888175',
     roughness: 1.0,
     metalness: 0.02,
-    normalScale: new THREE.Vector2(0.85, 0.85)
+    normalScale: new THREE.Vector2(0.78, 0.78)
   });
   loadPBRMaterialSet('carved_limestone', nicheBackStoneMat, (rep) => createCarvedLimestonePBR(rep), [1.6, 1.6]);
 
   const floorMat = new THREE.MeshStandardMaterial({
-    color: '#c8c0b2',
+    color: '#d0cbc2',
     roughness: 1.0,
-    metalness: 0.04,
-    normalScale: new THREE.Vector2(0.58, 0.58),
-    aoMapIntensity: 0.36,
+    metalness: 0.03,
+    normalScale: new THREE.Vector2(0.54, 0.54),
+    aoMapIntensity: 0.40,
     vertexColors: true
   });
   loadPBRMaterialSet('flagstone_floor', floorMat, (rep) => createFlagstoneFloorPBR(rep), [2.2, 4.8]);
 
-  // Warm chestnut-oak patina tint + slightly lower roughness so edges catch candlelight sheen
+  // Rich readable aged walnut-oak (warm brown with visible grain in both day & candlelight)
   const darkWoodMat = new THREE.MeshStandardMaterial({
-    color: '#bc8e64',
-    roughness: 0.84,
+    color: '#a37852',
+    roughness: 0.82,
     metalness: 0.05,
-    normalScale: new THREE.Vector2(0.75, 0.75),
-    aoMapIntensity: 0.42
+    normalScale: new THREE.Vector2(0.78, 0.78),
+    aoMapIntensity: 0.40
   });
   loadPBRMaterialSet('aged_oak', darkWoodMat, (rep) => createAgedOakPBR(rep), [1.3, 1.3]);
 
   const oakDoorMat = new THREE.MeshStandardMaterial({
-    color: '#b4865e',
-    roughness: 0.86,
+    color: '#9c714b',
+    roughness: 0.84,
     metalness: 0.06,
     normalScale: new THREE.Vector2(0.90, 0.90),
-    aoMapIntensity: 0.48
+    aoMapIntensity: 0.44
   });
   loadPBRMaterialSet('aged_oak', oakDoorMat, (rep) => createAgedOakPBR(rep), [1.0, 1.4]);
+
+  // Dedicated rich carved walnut materials for the Gothic triptych reredos (readable carved detail)
+  const reredosWoodMat = new THREE.MeshStandardMaterial({
+    color: '#966b45',
+    roughness: 0.78,
+    metalness: 0.05,
+    normalScale: new THREE.Vector2(0.80, 0.80),
+    aoMapIntensity: 0.38
+  });
+  loadPBRMaterialSet('aged_oak', reredosWoodMat, (rep) => createAgedOakPBR(rep), [1.6, 1.6]);
+
+  const reredosTrimWoodMat = new THREE.MeshStandardMaterial({
+    color: '#765132',
+    roughness: 0.80,
+    metalness: 0.05,
+    normalScale: new THREE.Vector2(0.85, 0.85),
+    aoMapIntensity: 0.42
+  });
+  loadPBRMaterialSet('aged_oak', reredosTrimWoodMat, (rep) => createAgedOakPBR(rep), [1.8, 1.8]);
+
+  const reredosBackWoodMat = new THREE.MeshStandardMaterial({
+    color: '#4f3520',
+    roughness: 0.88,
+    metalness: 0.03,
+    normalScale: new THREE.Vector2(0.75, 0.75)
+  });
+  loadPBRMaterialSet('aged_oak', reredosBackWoodMat, (rep) => createAgedOakPBR(rep), [1.6, 1.6]);
 
   const wroughtIronMat = new THREE.MeshStandardMaterial({
     color: '#1b1a18',
@@ -183,8 +218,8 @@ export function buildChapel(scene) {
   loadPBRMaterialSet('carved_limestone', statueMat, (rep) => createCarvedLimestonePBR(rep), [1.5, 1.5], { useAlbedo: false });
 
   const cushionMat = new THREE.MeshStandardMaterial({
-    color: '#63412a',
-    roughness: 0.86,
+    color: '#5e1f26',
+    roughness: 0.88,
     metalness: 0.02
   });
 
@@ -202,8 +237,8 @@ export function buildChapel(scene) {
   applyVertexAO(floorGeo, (x, _y, z) => {
     const distWallX = Math.max(0, ROOM_HALF_W - Math.abs(x));
     const distWallZ = Math.max(0, ROOM_ENTRY_Z - Math.abs(z));
-    const wallAO = THREE.MathUtils.smoothstep(distWallX, 0.0, 0.95) * 0.24 + 0.76;
-    const endAO = THREE.MathUtils.smoothstep(distWallZ, 0.0, 1.0) * 0.20 + 0.80;
+    const wallAO = THREE.MathUtils.smoothstep(distWallX, 0.0, 1.15) * 0.34 + 0.66;
+    const endAO = THREE.MathUtils.smoothstep(distWallZ, 0.0, 1.20) * 0.28 + 0.72;
     return wallAO * endAO;
   });
   const floor = new THREE.Mesh(floorGeo, floorMat);
@@ -345,6 +380,8 @@ export function buildChapel(scene) {
   const vaultMesh = new THREE.Mesh(vGeo, vaultMat);
   vaultMesh.receiveShadow = true;
   chapelGroup.add(vaultMesh);
+
+
 
   function addCompoundRib(curve, radius = 0.068, segs = 30) {
     const mainRib = new THREE.Mesh(new THREE.TubeGeometry(curve, segs, radius, 10, false), trimStoneMat);
@@ -542,7 +579,7 @@ export function buildChapel(scene) {
       // Sloped splayed stone sill catching sky light
       const sill = new THREE.Mesh(
         new THREE.BoxGeometry(WALL_THICK + 0.04, 0.08, WIN_OUTER_HALF_W * 2.04),
-        trimStoneMat
+        windowSplayMat
       );
       sill.position.set(-WALL_THICK * 0.44, 0.02, 0);
       sill.rotation.z = -0.22;
@@ -551,7 +588,7 @@ export function buildChapel(scene) {
 
       // Slim angled stone jambs framing (never blocking) the glass opening
       for (const sSide of [-1, 1]) {
-        const jamb = new THREE.Mesh(new THREE.BoxGeometry(WALL_THICK * 0.82, WIN_RECT_H + 0.02, 0.055), trimStoneMat);
+        const jamb = new THREE.Mesh(new THREE.BoxGeometry(WALL_THICK * 0.82, WIN_RECT_H + 0.02, 0.055), windowSplayMat);
         jamb.position.set(-WALL_THICK * 0.42, WIN_RECT_H * 0.5 + 0.02, sSide * (WIN_OUTER_HALF_W - 0.01));
         jamb.rotation.y = sSide * 0.08;
         jamb.receiveShadow = true;
@@ -588,17 +625,11 @@ export function buildChapel(scene) {
       pane.rotation.y = Math.PI / 2;
       winGroup.add(pane);
 
-      // Small recessed stone credence niche below window
-      const nicheFrame = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.30, 0.24), carvedDarkStoneMat);
-      nicheFrame.position.set(-0.01, -0.54, 0);
-      winGroup.add(nicheFrame);
-      const nicheDark = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.22, 0.17), recessDarkMat);
-      nicheDark.position.set(-0.005, -0.54, 0);
-      winGroup.add(nicheDark);
-
       chapelGroup.add(winGroup);
     }
   }
+
+
 
   // --- 6. Volumetric Sun / Moon Shafts & Mullion-Projected Floor Pools ---
   const shaftUniforms = {
@@ -635,8 +666,8 @@ export function buildChapel(scene) {
       void main() {
         if (uOpacity < 0.002) discard;
         vec3 V = normalize(vViewPos);
-        float softEdge = pow(abs(dot(normalize(vNormalV), V)), 1.55);
-        float along = smoothstep(0.0, 0.25, vUv.y) * smoothstep(1.0, 0.80, vUv.y);
+        float softEdge = pow(abs(dot(normalize(vNormalV), V)), 1.90);
+        float along = smoothstep(0.0, 0.38, vUv.y) * smoothstep(1.0, 0.72, vUv.y);
         float dust = 0.88 + 0.12 * sin(vUv.y * 18.0 - uTime * 0.45 + vUv.x * 9.0);
         float a = softEdge * along * dust * uOpacity;
         gl_FragColor = vec4(uColor * a, a);
@@ -724,9 +755,13 @@ export function buildChapel(scene) {
 
       const tFloor = (0.015 - start.y) / dir.y;
       const hitX = THREE.MathUtils.clamp(start.x + dir.x * tFloor, -ROOM_HALF_W + 0.65, ROOM_HALF_W - 0.65);
-      const hitZ = start.z;
+      // Keep innermost window's floor light pool cleanly in front of the altar step (never intersecting the step)
+      const hitZ = (item.zWin < -3.8) ? Math.max(start.z, ALTAR_Z + 1.82) : start.z;
       item.patch.position.set(hitX, 0.014, hitZ);
       item.patch.rotation.z = sign < 0 ? 0 : Math.PI;
+      if (item.zWin < -3.8) {
+        item.beam.position.z = item.zWin + 0.32;
+      }
     }
   }
 
@@ -871,17 +906,40 @@ export function buildChapel(scene) {
     archMesh.castShadow = true;
     g.add(archMesh);
 
-    // 3D wrought-iron strap hinges & ring handle
+    // Recessed vertical oak plank grooves for medieval timber plank realism
+    const plankCount = width > 1.2 ? 6 : 4;
+    const grooveMat = new THREE.MeshStandardMaterial({ color: '#211309', roughness: 0.94, metalness: 0.02 });
+    for (let pi = 1; pi < plankCount; pi++) {
+      const px = -hw + (width * pi) / plankCount;
+      const tArch = Math.min(1, Math.abs(px) / hw);
+      const maxY = rectH + (topH - rectH) * Math.pow(Math.max(0, 1 - tArch), 0.75) - 0.03;
+      const groove = new THREE.Mesh(new THREE.BoxGeometry(0.010, maxY, 0.008), grooveMat);
+      groove.position.set(px, maxY * 0.5, 0.058);
+      g.add(groove);
+    }
+
+    // 3D wrought-iron strap hinges with forged rivet studs & ring handle
     const hingeYs = [rectH * 0.28, rectH * 0.76];
+    const studGeo = new THREE.SphereGeometry(0.011, 6, 5);
     for (const hy of hingeYs) {
-      const strap = new THREE.Mesh(new THREE.BoxGeometry(width * 0.72, 0.052, 0.018), wroughtIronMat);
-      strap.position.set(-hw * 0.20, hy, 0.062);
+      const strapLen = width * 0.72;
+      const strapX = -hw * 0.20;
+      const strap = new THREE.Mesh(new THREE.BoxGeometry(strapLen, 0.052, 0.018), wroughtIronMat);
+      strap.position.set(strapX, hy, 0.062);
       strap.castShadow = true;
       g.add(strap);
 
+      for (let si = 0; si < 5; si++) {
+        const sx = strapX - strapLen * 0.42 + (strapLen * 0.84 * si) / 4;
+        const stud = new THREE.Mesh(studGeo, wroughtIronMat);
+        stud.scale.set(1.0, 1.0, 0.55);
+        stud.position.set(sx, hy, 0.072);
+        g.add(stud);
+      }
+
       const spear = new THREE.Mesh(new THREE.ConeGeometry(0.042, 0.10, 4), wroughtIronMat);
       spear.rotation.z = -Math.PI / 2;
-      spear.position.set(-hw * 0.20 + width * 0.36 + 0.04, hy, 0.062);
+      spear.position.set(strapX + strapLen * 0.5 + 0.04, hy, 0.062);
       g.add(spear);
     }
 
@@ -1021,9 +1079,70 @@ export function buildChapel(scene) {
   bookLip.position.set(0, 0.76, 0.088);
   prieDieu.add(bookLip);
 
+  // Open leather-bound Prayer Book / Breviary with cream pages & crimson silk ribbon bookmark
+  {
+    const bookGroup = new THREE.Group();
+    bookGroup.position.set(0.01, 0.794, -0.045);
+    bookGroup.rotation.x = 0.18;
+    bookGroup.rotation.y = -0.05;
+
+    const leatherMat = new THREE.MeshStandardMaterial({ color: '#3b1c12', roughness: 0.72, metalness: 0.06 });
+    const pageCanvas = document.createElement('canvas');
+    pageCanvas.width = 256;
+    pageCanvas.height = 256;
+    const pCtx = pageCanvas.getContext('2d');
+    pCtx.fillStyle = '#efe6d0';
+    pCtx.fillRect(0, 0, 256, 256);
+    // Subtle Latin rubrication & text lines
+    pCtx.fillStyle = '#8b2420';
+    pCtx.fillRect(24, 24, 96, 6);
+    pCtx.fillRect(142, 24, 88, 6);
+    pCtx.fillStyle = 'rgba(42, 32, 24, 0.58)';
+    for (let li = 0; li < 18; li++) {
+      const ly = 42 + li * 10;
+      pCtx.fillRect(24, ly, 92 + ((li * 13) % 10), 2.5);
+      pCtx.fillRect(142, ly, 86 + ((li * 7) % 12), 2.5);
+    }
+    const pageTex = new THREE.CanvasTexture(pageCanvas);
+    pageTex.colorSpace = THREE.SRGBColorSpace;
+    const pageMat = new THREE.MeshStandardMaterial({ map: pageTex, roughness: 0.90, metalness: 0.0 });
+    const ribbonMat = new THREE.MeshStandardMaterial({ color: '#8f161e', roughness: 0.65, metalness: 0.04 });
+
+    for (const side of [-1, 1]) {
+      const cover = new THREE.Mesh(new THREE.BoxGeometry(0.145, 0.006, 0.195), leatherMat);
+      cover.position.set(side * 0.074, 0.002, 0);
+      cover.rotation.z = -side * 0.06;
+      cover.castShadow = true;
+      bookGroup.add(cover);
+
+      const pageBlock = new THREE.Mesh(new THREE.BoxGeometry(0.134, 0.015, 0.184), pageMat);
+      pageBlock.position.set(side * 0.070, 0.012, 0);
+      pageBlock.rotation.z = -side * 0.08;
+      pageBlock.receiveShadow = true;
+      bookGroup.add(pageBlock);
+    }
+    const spine = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.010, 0.196), leatherMat);
+    spine.position.set(0, 0.003, 0);
+    bookGroup.add(spine);
+
+    const ribbonTop = new THREE.Mesh(new THREE.BoxGeometry(0.010, 0.003, 0.125), ribbonMat);
+    ribbonTop.position.set(0.032, 0.022, 0.042);
+    ribbonTop.rotation.y = 0.22;
+    bookGroup.add(ribbonTop);
+
+    const ribbonDrop = new THREE.Mesh(new THREE.BoxGeometry(0.010, 0.075, 0.003), ribbonMat);
+    ribbonDrop.position.set(0.045, -0.015, 0.105);
+    ribbonDrop.rotation.x = -0.18;
+    bookGroup.add(ribbonDrop);
+
+    prieDieu.add(bookGroup);
+  }
+
   prieDieu.position.set(-1.05, 0, -2.95);
   prieDieu.rotation.y = 0.22;
   chapelGroup.add(prieDieu);
+
+
 
   // --- 9. Molded 4-Pillar Stone Altar & Deeply Shadowed Gothic Triptych Reredos ---
   const altarGroup = new THREE.Group();
@@ -1095,58 +1214,95 @@ export function buildChapel(scene) {
   mensaTop.receiveShadow = true;
   altarGroup.add(mensaTop);
 
+  // Minimalist antique brass candle snuffer resting quietly at the right corner of the stone altar mensa
+  {
+    const snuffer = new THREE.Group();
+    snuffer.position.set(1.04, ALTAR_TOP_Y + 0.009, 0.30);
+    snuffer.rotation.y = -0.58;
+    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.0035, 0.0045, 0.21, 8), brassMat);
+    handle.rotation.z = Math.PI / 2;
+    handle.castShadow = true;
+    snuffer.add(handle);
+    const bell = new THREE.Mesh(new THREE.ConeGeometry(0.018, 0.036, 12, 1, true), brassMat);
+    bell.position.set(-0.115, 0.004, 0);
+    bell.rotation.z = Math.PI * 0.38;
+    bell.castShadow = true;
+    snuffer.add(bell);
+    const pommel = new THREE.Mesh(new THREE.SphereGeometry(0.007, 8, 8), brassMat);
+    pommel.position.set(0.108, 0, 0);
+    snuffer.add(pommel);
+    altarGroup.add(snuffer);
+  }
+
+
+
   // Ornate Carved Gothic Reredos with deeper, shadowed niche recesses
   const reredosGroup = new THREE.Group();
   reredosGroup.position.set(0, ALTAR_TOP_Y, -0.40);
   altarGroup.add(reredosGroup);
 
-  const plinth = new THREE.Mesh(new THREE.BoxGeometry(2.44, 0.22, 0.28), trimStoneMat);
+  const plinth = new THREE.Mesh(new THREE.BoxGeometry(2.44, 0.22, 0.28), reredosWoodMat);
   plinth.position.y = 0.11;
   plinth.castShadow = true;
   plinth.receiveShadow = true;
   reredosGroup.add(plinth);
 
-  const plinthCornice = new THREE.Mesh(new THREE.BoxGeometry(2.50, 0.045, 0.32), carvedDarkStoneMat);
+  const plinthCornice = new THREE.Mesh(new THREE.BoxGeometry(2.50, 0.045, 0.32), reredosTrimWoodMat);
   plinthCornice.position.y = 0.23;
   reredosGroup.add(plinthCornice);
 
+  // Smooth carved Gothic walnut medallions with recessed backing & subtle cross tracery
+  const medRingGeo = new THREE.TorusGeometry(0.050, 0.011, 10, 22);
+  const medDiscGeo = new THREE.CylinderGeometry(0.044, 0.044, 0.008, 18);
+  medDiscGeo.rotateX(Math.PI / 2);
+  const medBarH = new THREE.BoxGeometry(0.058, 0.010, 0.012);
+  const medBarV = new THREE.BoxGeometry(0.010, 0.058, 0.012);
   for (const fx of [-1.02, -0.85, -0.68, -0.51, 0.51, 0.68, 0.85, 1.02]) {
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.052, 0.014, 6, 8), carvedDarkStoneMat);
-    ring.position.set(fx, 0.11, 0.145);
+    const disc = new THREE.Mesh(medDiscGeo, reredosBackWoodMat);
+    disc.position.set(fx, 0.11, 0.141);
+    reredosGroup.add(disc);
+    const ring = new THREE.Mesh(medRingGeo, reredosTrimWoodMat);
+    ring.position.set(fx, 0.11, 0.146);
     reredosGroup.add(ring);
+    const barH = new THREE.Mesh(medBarH, reredosWoodMat);
+    barH.position.set(fx, 0.11, 0.145);
+    reredosGroup.add(barH);
+    const barV = new THREE.Mesh(medBarV, reredosWoodMat);
+    barV.position.set(fx, 0.11, 0.145);
+    reredosGroup.add(barV);
   }
 
-  // Deeply recessed, darkened niche backscreen for authentic architectural depth
-  const backBoard = new THREE.Mesh(new THREE.BoxGeometry(2.36, 2.34, 0.12), nicheBackStoneMat);
+  // Deeply recessed dark walnut niche backscreen (castShadow: false prevents artificial rectangular shadow box on rear wall)
+  const backBoard = new THREE.Mesh(new THREE.BoxGeometry(2.36, 2.34, 0.12), reredosBackWoodMat);
   backBoard.position.set(0, 0.24 + 1.17, -0.10);
-  backBoard.castShadow = true;
+  backBoard.castShadow = false;
   backBoard.receiveShadow = true;
   reredosGroup.add(backBoard);
 
-  // Buttressed Gothic piers (deeper Z = 0.26 m to create real niche side walls!)
+  // Buttressed dark carved walnut Gothic piers
   const pierXs = [-1.15, -0.385, 0.385, 1.15];
   for (let i = 0; i < pierXs.length; i++) {
     const px = pierXs[i];
     const isCenterPair = (i === 1 || i === 2);
     const pierH = isCenterPair ? 2.54 : 2.24;
 
-    const pier = new THREE.Mesh(new THREE.BoxGeometry(0.11, pierH, 0.26), trimStoneMat);
+    const pier = new THREE.Mesh(new THREE.BoxGeometry(0.11, pierH, 0.26), reredosWoodMat);
     pier.position.set(px, 0.24 + pierH * 0.5, 0.01);
     pier.castShadow = true;
     pier.receiveShadow = true;
     reredosGroup.add(pier);
 
-    const colShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.035, pierH * 0.86, 10), carvedDarkStoneMat);
+    const colShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.035, pierH * 0.86, 10), reredosTrimWoodMat);
     colShaft.position.set(px, 0.24 + pierH * 0.43, 0.14);
     reredosGroup.add(colShaft);
 
     const spireH = isCenterPair ? 0.62 : 0.48;
-    const spire = new THREE.Mesh(new THREE.ConeGeometry(0.068, spireH, 6), trimStoneMat);
+    const spire = new THREE.Mesh(new THREE.ConeGeometry(0.068, spireH, 6), reredosWoodMat);
     spire.position.set(px, 0.24 + pierH + spireH * 0.5, 0.03);
     spire.castShadow = true;
     reredosGroup.add(spire);
 
-    const finial = new THREE.Mesh(new THREE.OctahedronGeometry(0.034, 0), trimStoneMat);
+    const finial = new THREE.Mesh(new THREE.OctahedronGeometry(0.034, 0), reredosWoodMat);
     finial.position.set(px, 0.24 + pierH + spireH + 0.03, 0.03);
     reredosGroup.add(finial);
   }
@@ -1154,43 +1310,43 @@ export function buildChapel(scene) {
   function buildGothicCanopy(centerX, width, springY, archTopY, gableApexY) {
     const hw = width * 0.5;
 
-    // Overhanging stone canopy soffit roof casting real shadow into the niche
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(width, 0.06, 0.24), carvedDarkStoneMat);
+    // Overhanging walnut canopy soffit roof casting real shadow into the niche
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(width, 0.06, 0.24), reredosTrimWoodMat);
     roof.position.set(centerX, archTopY + 0.02, 0.02);
     roof.castShadow = true;
     reredosGroup.add(roof);
 
     const archPts = makePointedArchPoints(hw, 0.0, archTopY - springY, 12)
       .map((p) => new THREE.Vector3(centerX + p.x, springY + p.y, 0.12));
-    const archMesh = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(archPts), 24, 0.034, 8, false), trimStoneMat);
+    const archMesh = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(archPts), 24, 0.034, 8, false), reredosWoodMat);
     archMesh.castShadow = true;
     reredosGroup.add(archMesh);
 
     for (const s of [-1, 1]) {
       const startPt = new THREE.Vector3(centerX + s * (hw + 0.02), springY + 0.08, 0.135);
       const endPt = new THREE.Vector3(centerX, gableApexY, 0.135);
-      const slopeMold = new THREE.Mesh(new THREE.TubeGeometry(new THREE.LineCurve3(startPt, endPt), 8, 0.030, 6, false), trimStoneMat);
+      const slopeMold = new THREE.Mesh(new THREE.TubeGeometry(new THREE.LineCurve3(startPt, endPt), 8, 0.030, 6, false), reredosWoodMat);
       slopeMold.castShadow = true;
       reredosGroup.add(slopeMold);
 
       for (let k = 1; k <= 4; k++) {
         const t = k / 5;
         const cp = new THREE.Vector3().lerpVectors(startPt, endPt, t);
-        const crocket = new THREE.Mesh(new THREE.DodecahedronGeometry(0.025, 0), trimStoneMat);
+        const crocket = new THREE.Mesh(new THREE.DodecahedronGeometry(0.025, 0), reredosWoodMat);
         crocket.position.set(cp.x + s * 0.024, cp.y + 0.030, cp.z);
         reredosGroup.add(crocket);
       }
     }
 
     const tympY = (archTopY + gableApexY) * 0.5 - 0.04;
-    const trefoil = new THREE.Mesh(new THREE.TorusGeometry(0.068, 0.017, 6, 12), carvedDarkStoneMat);
+    const trefoil = new THREE.Mesh(new THREE.TorusGeometry(0.068, 0.015, 8, 18), reredosTrimWoodMat);
     trefoil.position.set(centerX, tympY, 0.09);
     reredosGroup.add(trefoil);
 
-    const finialStem = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.024, 0.16, 6), trimStoneMat);
+    const finialStem = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.024, 0.16, 6), reredosWoodMat);
     finialStem.position.set(centerX, gableApexY + 0.08, 0.135);
     reredosGroup.add(finialStem);
-    const finialTop = new THREE.Mesh(new THREE.OctahedronGeometry(0.044, 0), trimStoneMat);
+    const finialTop = new THREE.Mesh(new THREE.OctahedronGeometry(0.044, 0), reredosWoodMat);
     finialTop.position.set(centerX, gableApexY + 0.18, 0.135);
     reredosGroup.add(finialTop);
   }
@@ -1199,14 +1355,14 @@ export function buildChapel(scene) {
   buildGothicCanopy(0.0, 0.66, 1.80, 2.24, 2.88);
   buildGothicCanopy(0.768, 0.66, 1.56, 1.94, 2.48);
 
-  // Left niche hammered gold-leaf icon (recessed cleanly into niche)
+  // Left niche aged gold-leaf icon (matte/satin gold without mirror-like glare hotspots)
   const goldMaps = createHammeredGoldMaps();
   const iconFrame = new THREE.Mesh(
     new THREE.BoxGeometry(0.56, 0.72, 0.04),
     new THREE.MeshStandardMaterial({
-      color: '#c99b38',
-      metalness: 0.92,
-      roughness: 0.28,
+      color: '#b88c34',
+      metalness: 0.72,
+      roughness: 0.54,
       bumpMap: goldMaps.bumpMap,
       bumpScale: 0.008
     })
@@ -1219,20 +1375,19 @@ export function buildChapel(scene) {
     new THREE.PlaneGeometry(0.48, 0.64),
     new THREE.MeshPhysicalMaterial({
       map: createPanelTexture('icon'),
-      metalness: 0.76,
+      metalness: 0.56,
       roughness: 1.0,
       roughnessMap: goldMaps.roughnessMap,
       bumpMap: goldMaps.bumpMap,
       bumpScale: 0.006,
-      clearcoat: 0.18,
-      clearcoatRoughness: 0.32
+      clearcoat: 0.0
     })
   );
   iconArt.position.set(-0.768, 0.99, 0.012);
   reredosGroup.add(iconArt);
 
-  // Center niche pedestal + fallback statue
-  const statuePedestal = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.09, 0.24), trimStoneMat);
+  // Center niche dark walnut pedestal + fallback statue
+  const statuePedestal = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.09, 0.24), reredosTrimWoodMat);
   statuePedestal.position.set(0, 0.255, 0.03);
   statuePedestal.receiveShadow = true;
   reredosGroup.add(statuePedestal);
@@ -1275,10 +1430,9 @@ export function buildChapel(scene) {
     new THREE.PlaneGeometry(0.48, 0.64),
     new THREE.MeshPhysicalMaterial({
       map: createPanelTexture('annunciation'),
-      roughness: 0.46,
-      metalness: 0.06,
-      clearcoat: 0.14,
-      clearcoatRoughness: 0.38
+      roughness: 0.62,
+      metalness: 0.04,
+      clearcoat: 0.0
     })
   );
   annunArt.position.set(0.768, 0.99, 0.012);
@@ -1317,10 +1471,12 @@ export function buildChapel(scene) {
     artMesh.geometry.dispose();
     artMesh.geometry = new THREE.PlaneGeometry(w, h);
     artMesh.position.y = OPTICAL_CENTER_Y;
+    artMesh.position.z = 0.014;
 
     frameMesh.geometry.dispose();
-    frameMesh.geometry = new THREE.BoxGeometry(w + border, h + border, 0.04);
+    frameMesh.geometry = new THREE.BoxGeometry(w + border, h + border, 0.046);
     frameMesh.position.y = OPTICAL_CENTER_Y;
+    frameMesh.position.z = -0.012;
   }
 
   const texLoader = new THREE.TextureLoader();
@@ -1344,8 +1500,8 @@ export function buildChapel(scene) {
     tex.anisotropy = 8;
     fitNicheArtwork(annunFrame, annunArt, tex, 0.50, 1.06, 0.068);
     annunArt.material.map = tex;
-    annunArt.material.roughness = 0.48;
-    annunArt.material.metalness = 0.06;
+    annunArt.material.roughness = 0.64;
+    annunArt.material.metalness = 0.04;
     annunArt.material.needsUpdate = true;
   }, undefined, () => {});
 
@@ -1361,10 +1517,79 @@ export function buildChapel(scene) {
     model.position.set(-center.x, 0.30 - scaledBox.min.y, 0.03 - center.z);
     model.traverse((n) => {
       if (n.isMesh) {
+        // Repair mixed inside-out winding PER CONNECTED COMPONENT so robe, head, arms, neck & halo are ALL outward-facing
+        const geo = n.geometry;
+        if (geo && geo.attributes && geo.attributes.position && geo.index) {
+          const pos = geo.attributes.position;
+          const idx = geo.index;
+          const nVerts = pos.count;
+          const adj = Array.from({ length: nVerts }, () => []);
+          for (let i = 0; i < idx.count; i += 3) {
+            const a = idx.getX(i), b = idx.getX(i + 1), c = idx.getX(i + 2);
+            adj[a].push(b, c);
+            adj[b].push(a, c);
+            adj[c].push(a, b);
+          }
+          const compOf = new Int32Array(nVerts).fill(-1);
+          let compCount = 0;
+          const queue = new Int32Array(nVerts);
+          for (let v = 0; v < nVerts; v++) {
+            if (compOf[v] !== -1) continue;
+            const cid = compCount++;
+            let qh = 0, qt = 0;
+            queue[qt++] = v;
+            compOf[v] = cid;
+            while (qh < qt) {
+              const u = queue[qh++];
+              const nbrs = adj[u];
+              for (let k = 0; k < nbrs.length; k++) {
+                const w = nbrs[k];
+                if (compOf[w] === -1) {
+                  compOf[w] = cid;
+                  queue[qt++] = w;
+                }
+              }
+            }
+          }
+          const compVol = new Float64Array(compCount);
+          const v0 = new THREE.Vector3();
+          const v1 = new THREE.Vector3();
+          const v2 = new THREE.Vector3();
+          const cross = new THREE.Vector3();
+          for (let i = 0; i < idx.count; i += 3) {
+            const a = idx.getX(i), b = idx.getX(i + 1), c = idx.getX(i + 2);
+            v0.fromBufferAttribute(pos, a);
+            v1.fromBufferAttribute(pos, b);
+            v2.fromBufferAttribute(pos, c);
+            cross.crossVectors(v1, v2);
+            compVol[compOf[a]] += v0.dot(cross) / 6.0;
+          }
+          let flippedAny = false;
+          for (let i = 0; i < idx.count; i += 3) {
+            const a = idx.getX(i);
+            if (compVol[compOf[a]] < 0) {
+              const b = idx.getX(i + 1);
+              const c = idx.getX(i + 2);
+              idx.setX(i + 1, c);
+              idx.setX(i + 2, b);
+              flippedAny = true;
+            }
+          }
+          if (flippedAny) {
+            idx.needsUpdate = true;
+          }
+          geo.computeVertexNormals();
+        }
         n.castShadow = true;
         n.receiveShadow = true;
-        if (n.geometry && n.geometry.attributes && n.geometry.attributes.color && n.material) {
-          n.material.vertexColors = true;
+        if (n.material) {
+          n.material.color = new THREE.Color('#cfc8ba');
+          n.material.side = THREE.FrontSide;
+          n.material.roughness = 0.84;
+          n.material.metalness = 0.02;
+          if (n.geometry && n.geometry.attributes && n.geometry.attributes.color) {
+            n.material.vertexColors = true;
+          }
           n.material.needsUpdate = true;
         }
       }

@@ -616,8 +616,8 @@ export function createGoldLeafMaskFromImage(image) {
       const isGold = Math.max(0, Math.min(1, (warmBias - 0.08) * 3.8)) * Math.max(0, Math.min(1, (lum - 0.25) * 2.5));
 
       const dimple = tileableValueNoise(u, v, 48, 701);
-      const rough = isGold * (0.20 + dimple * 0.14) + (1 - isGold) * (0.64 + dimple * 0.12);
-      const metal = isGold * 0.86 + (1 - isGold) * 0.04;
+      const rough = isGold * (0.44 + dimple * 0.16) + (1 - isGold) * (0.72 + dimple * 0.12);
+      const metal = isGold * 0.56 + (1 - isGold) * 0.03;
       const bump = 128 + (dimple - 0.5) * (isGold * 85 + 22);
 
       const rv = Math.round(rough * 255);

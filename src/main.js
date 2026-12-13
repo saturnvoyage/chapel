@@ -43,9 +43,15 @@ const FilmicFinishShader = {
 
     void main() {
       vec4 col = texture2D(tDiffuse, vUv);
+      // Restrained photographic color grade matching aged limestone chapel reference
+      float lum = dot(col.rgb, vec3(0.2126, 0.7152, 0.0722));
+      col.rgb = mix(vec3(lum), col.rgb, 0.88);
+      // Soft shadow toe lift prevents dead black crush in stone crevices
+      col.rgb = col.rgb * 0.985 + vec3(0.008, 0.0075, 0.007);
+
       vec2 centered = vUv - 0.5;
       float r2 = dot(centered, centered);
-      float vig = 1.0 - smoothstep(0.18, 0.78, r2) * uVignette;
+      float vig = 1.0 - smoothstep(0.20, 0.80, r2) * uVignette;
       col.rgb *= vig;
 
       // Subtle dithered film grain eliminates 8-bit dark shadow banding
@@ -58,7 +64,7 @@ const FilmicFinishShader = {
 
 const container = document.getElementById('canvas-wrap');
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.AgXToneMapping;
@@ -101,7 +107,7 @@ const hdrTarget = new THREE.WebGLRenderTarget(initW, initH, {
 });
 
 const composer = new EffectComposer(renderer, hdrTarget);
-composer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+composer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
 composer.setSize(initW, initH);
 composer.addPass(new RenderPass(scene, camera));
 
@@ -113,7 +119,7 @@ gtaoPass.updateGtaoMaterial({
   distanceExponent: 1.5,
   thickness: 0.9,
   scale: 1.0,
-  samples: 16,
+  samples: 8,
   distanceFallOff: 1.0
 });
 composer.addPass(gtaoPass);
@@ -140,7 +146,7 @@ function setQualityMode(mode) {
   candleSys.setQuality(mode);
   atmosphere.setQuality(mode);
   if (mode === 'high') {
-    const pr = Math.min(window.devicePixelRatio, 2);
+    const pr = Math.min(window.devicePixelRatio, 1.5);
     renderer.setPixelRatio(pr);
     composer.setPixelRatio(pr);
     renderer.shadowMap.enabled = true;
