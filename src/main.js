@@ -2,8 +2,10 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 
 import { createChapelEnvMap, loadChapelPhotoEnvMap } from './envmap.js';
 import { buildChapel } from './chapel.js';
@@ -11,6 +13,48 @@ import { CandleSystem } from './candle.js';
 import { AtmosphereController } from './atmosphere.js';
 import { ChapelAudioEngine } from './audio.js';
 import { setupUI, PIVOT_EPS } from './ui.js';
+
+const FilmicFinishShader = {
+  uniforms: {
+    tDiffuse: { value: null },
+    uTime: { value: 0 },
+    uVignette: { value: 0.20 },
+    uGrain: { value: 0.012 }
+  },
+  vertexShader: /* glsl */`
+    varying vec2 vUv;
+    void main() {
+      vUv = uv;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }
+  `,
+  fragmentShader: /* glsl */`
+    uniform sampler2D tDiffuse;
+    uniform float uTime;
+    uniform float uVignette;
+    uniform float uGrain;
+    varying vec2 vUv;
+
+    float hash12(vec2 p) {
+      vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+      p3 += dot(p3, p3.yzx + 33.33);
+      return fract((p3.x + p3.y) * p3.z);
+    }
+
+    void main() {
+      vec4 col = texture2D(tDiffuse, vUv);
+      vec2 centered = vUv - 0.5;
+      float r2 = dot(centered, centered);
+      float vig = 1.0 - smoothstep(0.18, 0.78, r2) * uVignette;
+      col.rgb *= vig;
+
+      // Subtle dithered film grain eliminates 8-bit dark shadow banding
+      float n = hash12(gl_FragCoord.xy + fract(uTime * 13.7) * 100.0) - 0.5;
+      col.rgb = clamp(col.rgb + n * uGrain, 0.0, 1.0);
+      gl_FragColor = col;
+    }
+  `
+};
 
 const container = document.getElementById('canvas-wrap');
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -31,7 +75,7 @@ loadChapelPhotoEnvMap(renderer, './assets/chapel_env.webp', (photoEnv) => {
   scene.environment = photoEnv;
   fallbackEnv.dispose();
 });
-scene.environmentIntensity = 0.42;
+scene.environmentIntensity = 0.45;
 const sceneFog = new THREE.FogExp2('#040406', 0.015);
 scene.fog = sceneFog;
 
@@ -49,17 +93,42 @@ controls.maxAzimuthAngle = Infinity;
 controls.minPolarAngle = 0.06;
 controls.maxPolarAngle = Math.PI - 0.06;
 
-const composer = new EffectComposer(renderer);
+const initW = window.innerWidth;
+const initH = window.innerHeight;
+const hdrTarget = new THREE.WebGLRenderTarget(initW, initH, {
+  type: THREE.HalfFloatType,
+  samples: 4
+});
+
+const composer = new EffectComposer(renderer, hdrTarget);
+composer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+composer.setSize(initW, initH);
 composer.addPass(new RenderPass(scene, camera));
 
+const gtaoPass = new GTAOPass(scene, camera, initW, initH);
+gtaoPass.output = GTAOPass.OUTPUT.Default;
+gtaoPass.blendIntensity = 0.68;
+gtaoPass.updateGtaoMaterial({
+  radius: 0.36,
+  distanceExponent: 1.5,
+  thickness: 0.9,
+  scale: 1.0,
+  samples: 16,
+  distanceFallOff: 1.0
+});
+composer.addPass(gtaoPass);
+
 const bloomPass = new UnrealBloomPass(
-  new THREE.Vector2(window.innerWidth, window.innerHeight),
-  0.36,
+  new THREE.Vector2(initW, initH),
+  0.34,
   0.45,
-  1.12
+  1.10
 );
 composer.addPass(bloomPass);
 composer.addPass(new OutputPass());
+
+const filmicPass = new ShaderPass(FilmicFinishShader);
+composer.addPass(filmicPass);
 
 const chapel = buildChapel(scene);
 const candleSys = new CandleSystem(scene, chapel.altarGroup, chapel.brassMat);
@@ -70,22 +139,32 @@ let useComposer = true;
 function setQualityMode(mode) {
   candleSys.setQuality(mode);
   if (mode === 'high') {
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    const pr = Math.min(window.devicePixelRatio, 2);
+    renderer.setPixelRatio(pr);
+    composer.setPixelRatio(pr);
     renderer.shadowMap.enabled = true;
+    gtaoPass.enabled = true;
+    filmicPass.enabled = true;
     useComposer = true;
   } else if (mode === 'medium') {
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+    const pr = Math.min(window.devicePixelRatio, 1.5);
+    renderer.setPixelRatio(pr);
+    composer.setPixelRatio(pr);
     renderer.shadowMap.enabled = true;
+    gtaoPass.enabled = false;
+    filmicPass.enabled = true;
     useComposer = true;
   } else {
     renderer.setPixelRatio(1);
     renderer.shadowMap.enabled = false;
+    gtaoPass.enabled = false;
     useComposer = false;
   }
   const w = window.innerWidth;
   const h = window.innerHeight;
   renderer.setSize(w, h);
   composer.setSize(w, h);
+  gtaoPass.setSize(w, h);
 }
 
 const ui = setupUI({ camera, controls, chapel, candleSys, atmosphere, audioEngine, bloomPass, setQualityMode });
@@ -99,6 +178,7 @@ function animate() {
 
   chapel.windowUniforms.uTime.value = elapsed;
   chapel.shaftUniforms.uTime.value = elapsed;
+  filmicPass.uniforms.uTime.value = elapsed;
 
   const heightChanged = candleSys.update(dt, elapsed, atmosphere.candleDominance);
   audioEngine.updateDynamic(candleSys.sharedUniforms.uWind.value, candleSys.anyLit());
@@ -119,6 +199,7 @@ window.addEventListener('resize', () => {
   camera.updateProjectionMatrix();
   renderer.setSize(w, h);
   composer.setSize(w, h);
+  gtaoPass.setSize(w, h);
 });
 
 animate();

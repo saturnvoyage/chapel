@@ -5,38 +5,79 @@ import { CHAPEL_DIMS } from './chapel.js';
 export const INITIAL_CANDLE_H = 0.54;
 export const MIN_CANDLE_H = 0.14;
 const MAX_CANDLE_H = 0.68;
+const TRAY_TOP = 0.178;
 
 function smoothstepJS(e0, e1, x) {
   const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0)));
   return t * t * (3 - 2 * t);
 }
 
-// 阶段四：真实外柱壁 -> 圆润熔缘 -> 凹陷熔池内壁的 LatheGeometry（以顶部 y=0 为基准向下延伸）
+// Ornate turned antique brass altar candlestick (matching chapel_env.webp)
+// Top inner dish sits cleanly at y = TRAY_TOP (0.178 m)
+function createCandlestickGeometry() {
+  const pts = [
+    new THREE.Vector2(0.001, 0.000),
+    new THREE.Vector2(0.088, 0.000), // Base bottom rim
+    new THREE.Vector2(0.090, 0.007), // Rolled foot edge
+    new THREE.Vector2(0.082, 0.013),
+    new THREE.Vector2(0.076, 0.017), // Stepped fillet
+    new THREE.Vector2(0.068, 0.025), // Domed bell foot
+    new THREE.Vector2(0.052, 0.036),
+    new THREE.Vector2(0.034, 0.044), // Foot collar
+    new THREE.Vector2(0.024, 0.049),
+    new THREE.Vector2(0.028, 0.055), // Lower astragal ring
+    new THREE.Vector2(0.018, 0.062), // Lower waisted stem
+    new THREE.Vector2(0.016, 0.076),
+    new THREE.Vector2(0.024, 0.084), // Central liturgical knop (lower neck)
+    new THREE.Vector2(0.036, 0.094), // Central knop widest equator
+    new THREE.Vector2(0.034, 0.102),
+    new THREE.Vector2(0.022, 0.110), // Knop upper neck
+    new THREE.Vector2(0.026, 0.116), // Upper astragal ring
+    new THREE.Vector2(0.015, 0.123), // Upper slender stem
+    new THREE.Vector2(0.014, 0.142),
+    new THREE.Vector2(0.026, 0.153), // Bobèche lower flare
+    new THREE.Vector2(0.052, 0.163),
+    new THREE.Vector2(0.078, 0.173), // Wide drip pan outer slope
+    new THREE.Vector2(0.085, 0.181), // Rolled drip-pan lip
+    new THREE.Vector2(0.080, 0.186),
+    new THREE.Vector2(0.068, 0.183), // Inner dish slope
+    new THREE.Vector2(0.044, 0.178), // Dish floor at TRAY_TOP
+    new THREE.Vector2(0.029, 0.178), // Candle socket collar outer
+    new THREE.Vector2(0.028, 0.188),
+    new THREE.Vector2(0.024, 0.188), // Socket rim
+    new THREE.Vector2(0.023, 0.176),
+    new THREE.Vector2(0.001, 0.176)
+  ];
+
+  const geo = new THREE.LatheGeometry(pts, 48);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+// Recessed beeswax cylinder with organic rim undulation and realistic solidified drips
 function createRecessedCandleGeometry() {
   const rOut = 0.0235;
   const rIn = 0.0172;
-  const poolDepth = 0.013;
+  const poolDepth = 0.0135;
 
-  // 截面轮廓点（从底部中心 -> 外壁底部 -> 外壁顶部 -> 熔池边缘 -> 凹陷内壁 -> 熔池中心）
   const profile = [
     new THREE.Vector2(0.0001, -MAX_CANDLE_H),
-    new THREE.Vector2(rOut * 1.04, -MAX_CANDLE_H),
-    new THREE.Vector2(rOut * 1.02, -0.18),
-    new THREE.Vector2(rOut * 0.98, -0.05),
-    new THREE.Vector2(rOut * 0.96, -0.012),
-    new THREE.Vector2(rOut * 0.91, -0.002),
+    new THREE.Vector2(rOut * 1.035, -MAX_CANDLE_H),
+    new THREE.Vector2(rOut * 1.015, -0.22),
+    new THREE.Vector2(rOut * 0.985, -0.06),
+    new THREE.Vector2(rOut * 0.96, -0.014),
+    new THREE.Vector2(rOut * 0.90, -0.002),
     new THREE.Vector2((rOut + rIn) * 0.5, 0.0),
-    new THREE.Vector2(rIn * 1.04, -0.003),
-    new THREE.Vector2(rIn * 0.96, -poolDepth),
+    new THREE.Vector2(rIn * 1.03, -0.003),
+    new THREE.Vector2(rIn * 0.95, -poolDepth),
     new THREE.Vector2(0.002, -poolDepth - 0.0015)
   ];
 
-  // 在柱身段加密纵向分段，保证蜡泪与熔缘平滑
   const dense = [];
   for (let i = 0; i < profile.length - 1; i++) {
     const a = profile[i];
     const b = profile[i + 1];
-    const steps = i === 1 ? 18 : (i === 2 ? 12 : 4);
+    const steps = i === 1 ? 22 : (i === 2 ? 14 : 5);
     for (let s = 0; s < steps; s++) {
       const t = s / steps;
       dense.push(new THREE.Vector2(THREE.MathUtils.lerp(a.x, b.x, t), THREE.MathUtils.lerp(a.y, b.y, t)));
@@ -44,7 +85,7 @@ function createRecessedCandleGeometry() {
   }
   dense.push(profile[profile.length - 1]);
 
-  const geo = new THREE.LatheGeometry(dense, 52);
+  const geo = new THREE.LatheGeometry(dense, 56);
   const pos = geo.attributes.position;
   for (let i = 0; i < pos.count; i++) {
     let x = pos.getX(i);
@@ -53,18 +94,25 @@ function createRecessedCandleGeometry() {
     const angle = Math.atan2(z, x);
     const r = Math.hypot(x, z);
 
-    // 顶部熔缘轻微不对称起伏
-    if (y > -0.025 && r > 0.012) {
-      const rimMask = smoothstepJS(-0.025, 0.0, y);
-      const rimWave = (Math.sin(angle * 2.0 + 0.5) * 0.0032 + Math.cos(angle * 3.0 - 0.8) * 0.0018) * rimMask;
+    // Subtle organic melt rim wave
+    if (y > -0.028 && r > 0.012) {
+      const rimMask = smoothstepJS(-0.028, 0.0, y);
+      const rimWave = (Math.sin(angle * 2.0 + 0.5) * 0.0030 + Math.cos(angle * 3.0 - 0.8) * 0.0016 + Math.sin(angle * 5.0 + 1.1) * 0.0007) * rimMask;
       y += rimWave;
     }
-    // 凝固蜡泪（仅作用于顶部往下 0.14 m 外壁，燃烧变短时随顶部整体下移，不被压扁）
-    if (r > 0.020 && y > -0.16 && y < -0.002) {
-      const drip = Math.pow(Math.max(0, Math.sin(angle * 3.0 + 0.35)), 6.0)
-        * smoothstepJS(-0.15, -0.02, y) * smoothstepJS(0.0, -0.012, y) * 0.0028;
-      x += Math.cos(angle) * drip;
-      z += Math.sin(angle) * drip;
+
+    // Two asymmetric solidified wax drips running down the upper outer wall
+    if (r > 0.020 && y > -0.18 && y < -0.002) {
+      const dripA = Math.pow(Math.max(0, Math.sin(angle * 3.0 + 0.35)), 7.0)
+        * smoothstepJS(-0.16, -0.025, y) * smoothstepJS(0.0, -0.010, y) * 0.0029;
+      const dripB = Math.pow(Math.max(0, Math.cos(angle * 2.0 - 1.15)), 10.0)
+        * smoothstepJS(-0.10, -0.015, y) * smoothstepJS(0.0, -0.008, y) * 0.0021;
+      // Rounded bulbous droplet tip at bottom of dripA
+      const beadA = Math.pow(Math.max(0, Math.sin(angle * 3.0 + 0.35)), 9.0)
+        * Math.exp(-Math.pow((y + 0.135) / 0.014, 2.0)) * 0.0014;
+      const totalDrip = dripA + dripB + beadA;
+      x += Math.cos(angle) * totalDrip;
+      z += Math.sin(angle) * totalDrip;
     }
     pos.setXYZ(i, x, y, z);
   }
@@ -72,26 +120,65 @@ function createRecessedCandleGeometry() {
   return geo;
 }
 
-// 阶段四：微弯编织烛芯（TubeGeometry）
+// Curved braided cotton wick
 function createCurvedWickGeometry() {
   const curve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0.0, -0.012, 0.0),
-    new THREE.Vector3(0.0005, -0.004, 0.0003),
-    new THREE.Vector3(0.0018, 0.003, 0.0008),
-    new THREE.Vector3(0.0034, 0.0085, 0.0014)
+    new THREE.Vector3(0.0, -0.013, 0.0),
+    new THREE.Vector3(0.0004, -0.005, 0.0002),
+    new THREE.Vector3(0.0017, 0.003, 0.0007),
+    new THREE.Vector3(0.0035, 0.0086, 0.0014)
   ]);
-  return new THREE.TubeGeometry(curve, 12, 0.0016, 8, false);
+  return new THREE.TubeGeometry(curve, 14, 0.00155, 8, false);
 }
 
 function createFlameShellGeometry(radiusScale = 1.0, heightScale = 1.0) {
   const pts = [];
-  for (let i = 0; i <= 22; i++) {
-    const t = i / 22;
-    const r = Math.sin(Math.pow(t, 0.56) * Math.PI) * 0.0084 * radiusScale * (1.0 - t * 0.26);
+  for (let i = 0; i <= 26; i++) {
+    const t = i / 26;
+    const r = Math.sin(Math.pow(t, 0.56) * Math.PI) * 0.0082 * radiusScale * (1.0 - t * 0.28);
     pts.push(new THREE.Vector2(Math.max(0.0001, r), t * 0.058 * heightScale));
   }
-  return new THREE.LatheGeometry(pts, 22);
+  return new THREE.LatheGeometry(pts, 24);
 }
+
+// Shared GLSL 3D value noise for organic beeswax bloom, micro-pitting, and flame turbulence
+const GLSL_NOISE_3D = /* glsl */`
+  float hash31(vec3 p) {
+    p = fract(p * 0.1031);
+    p += dot(p, p.yzx + 33.33);
+    return fract((p.x + p.y) * p.z);
+  }
+  float noise3D(vec3 x) {
+    vec3 i = floor(x);
+    vec3 f = fract(x);
+    f = f * f * (3.0 - 2.0 * f);
+    float n000 = hash31(i + vec3(0,0,0));
+    float n100 = hash31(i + vec3(1,0,0));
+    float n010 = hash31(i + vec3(0,1,0));
+    float n110 = hash31(i + vec3(1,1,0));
+    float n001 = hash31(i + vec3(0,0,1));
+    float n101 = hash31(i + vec3(1,0,1));
+    float n011 = hash31(i + vec3(0,1,1));
+    float n111 = hash31(i + vec3(1,1,1));
+    float nx00 = mix(n000, n100, f.x);
+    float nx10 = mix(n010, n110, f.x);
+    float nx01 = mix(n001, n101, f.x);
+    float nx11 = mix(n011, n111, f.x);
+    float nxy0 = mix(nx00, nx10, f.y);
+    float nxy1 = mix(nx01, nx11, f.y);
+    return mix(nxy0, nxy1, f.z);
+  }
+  float fbm3D(vec3 p) {
+    float v = 0.0;
+    float a = 0.5;
+    for (int i = 0; i < 4; i++) {
+      v += a * noise3D(p);
+      p = p * 2.03 + vec3(17.1, 31.7, 11.3);
+      a *= 0.5;
+    }
+    return v;
+  }
+`;
 
 export class CandleSystem {
   constructor(scene, altarGroup, brassMat) {
@@ -111,16 +198,21 @@ export class CandleSystem {
       uCandleDominance: { value: 0.96 }
     };
 
+    const sharedStickGeo = createCandlestickGeometry();
     const sharedCandleGeo = createRecessedCandleGeometry();
     const sharedWickGeo = createCurvedWickGeometry();
-    const innerFlameGeo = createFlameShellGeometry(0.92, 0.96);
-    const outerFlameGeo = createFlameShellGeometry(1.26, 1.08);
+    const innerFlameGeo = createFlameShellGeometry(0.90, 0.96);
+    const outerFlameGeo = createFlameShellGeometry(1.28, 1.08);
     const smokeTex = createSmokeTexture();
-    const trayWaxMat = new THREE.MeshStandardMaterial({ color: '#d9b574', roughness: 0.42, metalness: 0.02 });
+    const trayWaxMat = new THREE.MeshStandardMaterial({
+      color: '#d5ae68',
+      roughness: 0.38,
+      metalness: 0.02
+    });
 
     this.candles = [
-      this._buildCandle(altarGroup, brassMat, sharedCandleGeo, sharedWickGeo, innerFlameGeo, outerFlameGeo, smokeTex, trayWaxMat, -CHAPEL_DIMS.CANDLE_X, 0.0),
-      this._buildCandle(altarGroup, brassMat, sharedCandleGeo, sharedWickGeo, innerFlameGeo, outerFlameGeo, smokeTex, trayWaxMat, CHAPEL_DIMS.CANDLE_X, 1.38)
+      this._buildCandle(altarGroup, brassMat, sharedStickGeo, sharedCandleGeo, sharedWickGeo, innerFlameGeo, outerFlameGeo, smokeTex, trayWaxMat, -CHAPEL_DIMS.CANDLE_X, 0.0),
+      this._buildCandle(altarGroup, brassMat, sharedStickGeo, sharedCandleGeo, sharedWickGeo, innerFlameGeo, outerFlameGeo, smokeTex, trayWaxMat, CHAPEL_DIMS.CANDLE_X, 1.38)
     ];
 
     this.setAllHeight(INITIAL_CANDLE_H);
@@ -140,24 +232,22 @@ export class CandleSystem {
         uBurnProgress: { value: 0.0 },
         uLitLevel: { value: 1.0 },
         uFlamePos: { value: new THREE.Vector3() },
-        uBaseColor: { value: new THREE.Color('#d8aa5c') },
-        uFrostColor: { value: new THREE.Color('#ebe2ce') },
-        uSigma: { value: new THREE.Vector3(1.0, 3.2, 8.5) }
+        uBaseColor: { value: new THREE.Color('#d6a452') },
+        uFrostColor: { value: new THREE.Color('#ece3cf') },
+        uSigma: { value: new THREE.Vector3(0.95, 3.1, 8.6) }
       },
       vertexShader: /* glsl */`
         uniform float uCandleHeight;
         varying vec3 vWorldPos;
         varying vec3 vWorldNormal;
-        varying float vLocalY;
-        varying float vAngle;
+        varying vec3 vLocalPos;
         varying float vDrip;
         void main() {
           vec3 pos = position;
-          // 底部截断：将低于 -uCandleHeight 的柱身顶点钳制在托盘平面，顶部熔池与蜡泪保持 1:1 真实物理尺寸
           pos.y = max(pos.y, -uCandleHeight);
-          vLocalY = pos.y;
-          vAngle = atan(pos.z, pos.x);
-          vDrip = pow(max(0.0, sin(vAngle * 3.0 + 0.35)), 6.0) * smoothstep(-0.15, -0.02, pos.y);
+          vLocalPos = pos;
+          float ang = atan(pos.z, pos.x);
+          vDrip = pow(max(0.0, sin(ang * 3.0 + 0.35)), 7.0) * smoothstep(-0.16, -0.025, pos.y);
           vec4 wp = modelMatrix * vec4(pos, 1.0);
           vWorldPos = wp.xyz;
           vWorldNormal = normalize(mat3(modelMatrix) * normal);
@@ -179,41 +269,68 @@ export class CandleSystem {
         uniform vec3 uSigma;
         varying vec3 vWorldPos;
         varying vec3 vWorldNormal;
-        varying float vLocalY;
-        varying float vAngle;
+        varying vec3 vLocalPos;
         varying float vDrip;
 
+        ${GLSL_NOISE_3D}
+
         void main() {
-          vec3 N = normalize(vWorldNormal);
+          // 3D noise micro-surface normal perturbation (hand-dipped horizontal strata + fine wax pores)
+          vec3 pMacro = vLocalPos * vec3(48.0, 26.0, 48.0);
+          vec3 pFine = vLocalPos * vec3(190.0, 240.0, 190.0);
+          float nBloom = fbm3D(pMacro);
+          float nMicro = noise3D(pFine);
+          float strata = sin(vLocalPos.y * 160.0 + nBloom * 4.5) * 0.5 + 0.5;
+          float hMicro = nMicro * 0.55 + strata * 0.45;
+
+          vec3 dpdx = dFdx(vWorldPos);
+          vec3 dpdy = dFdy(vWorldPos);
+          float dhdx = dFdx(hMicro);
+          float dhdy = dFdy(hMicro);
+          vec3 N = normalize(vWorldNormal - (dpdx * dhdx + dpdy * dhdy) * 18.0);
+
           vec3 V = normalize(cameraPosition - vWorldPos);
           vec3 toFlame = uFlamePos - vWorldPos;
           float dist = length(toFlame);
           vec3 L = toFlame / max(dist, 0.0001);
 
-          // 顶部 12 cm 内壁薄壁透射与三通道指数衰减
-          float distFromTop = max(0.0, -vLocalY);
-          float topMask = 1.0 - smoothstep(0.005, 0.14, distFromTop);
-          float dripBoost = 1.0 + vDrip * 0.45;
-          float opticalDepth = clamp(dist * 10.5 / dripBoost, 0.04, 2.5);
-          vec3 transmittance = exp(-uSigma * opticalDepth * 0.42);
+          // 3-channel Beer-Lambert subsurface scattering in the warm upper zone
+          float distFromTop = max(0.0, -vLocalPos.y);
+          float rCyl = length(vLocalPos.xz);
+          float thinRimBoost = smoothstep(0.021, 0.017, rCyl) * smoothstep(0.035, 0.0, distFromTop);
+          float topMask = 1.0 - smoothstep(0.004, 0.155, distFromTop);
+          float dripBoost = 1.0 + vDrip * 0.48 + thinRimBoost * 0.55;
+          float opticalDepth = clamp(dist * 10.2 / dripBoost, 0.035, 2.6);
+          vec3 transmittance = exp(-uSigma * opticalDepth * 0.41);
+
           float wrapDiff = max(0.0, dot(N, L) * 0.58 + 0.42);
-          float backScatter = pow(max(0.0, dot(V, -L)), 2.2) * 0.72 + 0.35;
-          vec3 sss = transmittance * vec3(1.56, 0.95, 0.42) * topMask * backScatter * uSssGain * (1.15 + 0.45 * uCandleDominance) * uLitLevel;
+          float backScatter = pow(max(0.0, dot(V, -L)), 2.1) * 0.78 + 0.36;
+          vec3 sss = transmittance * vec3(1.62, 0.96, 0.40) * topMask * backScatter * uSssGain
+                   * (1.15 + 0.45 * uCandleDominance) * uLitLevel;
 
-          // 远离热区的陈放白霜
-          float frostNoise = 0.5 + 0.5 * sin(vAngle * 7.0 + sin(vLocalY * 32.0) * 1.6);
-          float frostMask = smoothstep(0.06, 0.24, distFromTop) * (0.12 + 0.16 * frostNoise) * uFrostGain;
-          vec3 albedo = mix(uBaseColor, uFrostColor, clamp(frostMask, 0.0, 0.75));
+          // Organic 3D-noise beeswax bloom / crystalline white frost on cooler lower body
+          float frostNoise = smoothstep(0.28, 0.78, nBloom * 0.75 + nMicro * 0.25);
+          float frostMask = smoothstep(0.055, 0.22, distFromTop) * (0.14 + 0.42 * frostNoise) * uFrostGain;
+          // Slight warm honey-amber variation across the wax body
+          vec3 waxTint = uBaseColor * (0.94 + 0.12 * nBloom);
+          vec3 albedo = mix(waxTint, uFrostColor, clamp(frostMask, 0.0, 0.78));
 
+          // Glossy warmed wax near top vs. matte frosted wax below
+          float warmGloss = (1.0 - smoothstep(0.01, 0.09, distFromTop)) * uLitLevel;
+          float specPow = mix(mix(28.0, 10.0, frostMask), 72.0, warmGloss);
+          float specStr = mix(0.16 - 0.08 * frostMask, 0.32, warmGloss);
           vec3 H = normalize(L + V);
-          float spec = pow(max(0.0, dot(N, H)), mix(30.0, 12.0, frostMask)) * (0.15 - 0.06 * frostMask) * uLitLevel;
+          float spec = pow(max(0.0, dot(N, H)), specPow) * specStr * uLitLevel;
 
-          vec3 envFill = uEnvColor * (0.35 + 0.65 * max(0.0, N.y)) * (uEnvStrength * 1.35);
-          float fresnel = pow(1.0 - max(0.0, dot(N, V)), 3.0) * 0.22 * uLitLevel;
-          vec3 color = albedo * (envFill + vec3(0.45, 0.26, 0.10) * wrapDiff * (0.65 + 0.45 * uCandleDominance) * uLitLevel)
+          // Ambient & sky fill + grazing waxy Fresnel
+          vec3 envFill = uEnvColor * (0.38 + 0.62 * max(0.0, N.y)) * (uEnvStrength * 1.45);
+          float fresnel = pow(1.0 - max(0.0, dot(N, V)), 3.2);
+          vec3 rimLight = vec3(0.66, 0.40, 0.14) * fresnel * (0.24 * topMask * uLitLevel + 0.05 * uEnvStrength);
+
+          vec3 color = albedo * (envFill + vec3(0.46, 0.26, 0.10) * wrapDiff * (0.65 + 0.45 * uCandleDominance) * uLitLevel)
                      + sss
-                     + vec3(1.0, 0.68, 0.28) * spec
-                     + vec3(0.58, 0.36, 0.13) * fresnel * topMask;
+                     + vec3(1.0, 0.70, 0.30) * spec
+                     + rimLight;
 
           gl_FragColor = vec4(color, 1.0);
         }
@@ -228,6 +345,7 @@ export class CandleSystem {
         uTime: u.uTime,
         uPoolGain: u.uPoolGain,
         uWind: u.uWind,
+        uEnvColor: u.uEnvColor,
         uEnvStrength: u.uEnvStrength,
         uLitLevel: { value: 1.0 },
         uFlamePos: { value: new THREE.Vector3() },
@@ -247,6 +365,7 @@ export class CandleSystem {
         uniform float uTime;
         uniform float uPoolGain;
         uniform float uWind;
+        uniform vec3 uEnvColor;
         uniform float uEnvStrength;
         uniform float uLitLevel;
         uniform vec3 uFlamePos;
@@ -255,23 +374,40 @@ export class CandleSystem {
         varying vec2 vLocalXy;
 
         void main() {
-          float t = uTime * 1.15 + uPhase;
+          float t = uTime * 1.1 + uPhase;
           float r = length(vLocalXy);
-          float nx = sin(vLocalXy.x * 265.0 + t * 1.8 + sin(vLocalXy.y * 195.0 - t * 1.3)) * 0.026 * (0.45 + uWind) * uLitLevel;
-          float nz = cos(vLocalXy.y * 265.0 - t * 1.5 + cos(vLocalXy.x * 195.0 + t * 1.1)) * 0.026 * (0.45 + uWind) * uLitLevel;
-          vec3 N = normalize(vec3(nx, 1.0, nz));
+          float radialFrac = clamp(r / 0.0168, 0.0, 1.0);
+
+          // Meniscus curvature upward at rim + subtle convection capillary ripples
+          vec2 dirR = r > 0.0001 ? (vLocalXy / r) : vec2(0.0);
+          float meniscus = smoothstep(0.68, 1.0, radialFrac) * 0.16;
+          float ripX = sin(vLocalXy.x * 290.0 + t * 1.9 + sin(vLocalXy.y * 210.0 - t * 1.4)) * 0.022 * (0.4 + uWind) * uLitLevel;
+          float ripZ = cos(vLocalXy.y * 290.0 - t * 1.6 + cos(vLocalXy.x * 210.0 + t * 1.2)) * 0.022 * (0.4 + uWind) * uLitLevel;
+          vec3 N = normalize(vec3(ripX - dirR.x * meniscus, 1.0, ripZ - dirR.y * meniscus));
+
           vec3 V = normalize(cameraPosition - vWorldPos);
           vec3 L = normalize(uFlamePos - vWorldPos);
           vec3 H = normalize(L + V);
 
-          float wickHole = 1.0 - smoothstep(0.0020, 0.0040, r);
-          float rimGlow = smoothstep(0.010, 0.0168, r);
-          vec3 litWax = mix(vec3(0.56, 0.30, 0.07), vec3(1.18, 0.72, 0.24), rimGlow);
-          vec3 unlitWax = vec3(0.45, 0.36, 0.22) * (uEnvStrength * 1.25);
+          // Deep translucent honey-amber pool: darker center absorption over submerged wick, glowing rim wall
+          float wickShadow = 1.0 - smoothstep(0.0018, 0.0046, r);
+          float rimGlow = smoothstep(0.45, 0.98, radialFrac);
+          vec3 deepAmber = vec3(0.42, 0.19, 0.035);
+          vec3 brightRim = vec3(1.28, 0.78, 0.25);
+          vec3 litWax = mix(deepAmber, brightRim, rimGlow);
+          vec3 unlitWax = vec3(0.46, 0.37, 0.23) * (0.25 + uEnvStrength * 1.25);
 
-          float flameRefl = pow(max(0.0, dot(N, H)), 92.0) * 2.8 + pow(max(0.0, dot(N, H)), 14.0) * 0.36;
-          vec3 col = mix(unlitWax, litWax * (0.65 + 0.35 * max(0.0, dot(N, L))) + vec3(1.55, 1.05, 0.45) * flameRefl * uPoolGain, uLitLevel);
-          col = mix(col, vec3(0.04, 0.03, 0.025), wickHole * 0.88);
+          // Sharp liquid flame reflection + Fresnel grazing reflection of chapel/sky
+          float ndotv = max(0.0, dot(N, V));
+          float fresnel = 0.04 + 0.96 * pow(1.0 - ndotv, 4.2);
+          float flameSpec = pow(max(0.0, dot(N, H)), 140.0) * 3.4 + pow(max(0.0, dot(N, H)), 18.0) * 0.38;
+          vec3 envRefl = mix(uEnvColor * (0.6 + uEnvStrength * 1.8), vec3(1.1, 0.65, 0.22), 0.45 * uLitLevel) * fresnel * 0.65;
+
+          vec3 litCol = litWax * (0.62 + 0.38 * max(0.0, dot(N, L)))
+                      + vec3(1.65, 1.10, 0.48) * flameSpec * uPoolGain
+                      + envRefl;
+          vec3 col = mix(unlitWax, litCol, uLitLevel);
+          col = mix(col, vec3(0.035, 0.022, 0.015), wickShadow * 0.90);
 
           gl_FragColor = vec4(col, 1.0);
         }
@@ -304,31 +440,36 @@ export class CandleSystem {
         varying vec3 vNormalView;
         varying vec3 vViewPos;
         varying float vPulse;
+        varying float vTurb;
+
+        ${GLSL_NOISE_3D}
+
         void main() {
           vUv = uv;
           float h = clamp(uv.y, 0.0, 1.0);
           float t = uTime + uPhase;
 
-          float gust = 0.68 + 0.52 * pow(0.5 + 0.5 * sin(t * 0.82 + sin(t * 0.37) * 1.4), 2.2);
-          float bend = pow(h, 1.55) * (0.14 + uWind * 0.95) * gust;
+          // Turbulent convection noise instead of pure periodic sine waves
+          float nGust = noise3D(vec3(t * 0.55, 1.7, uPhase));
+          float gust = 0.62 + 0.65 * pow(nGust, 1.6);
+          float bend = pow(h, 1.55) * (0.14 + uWind * 0.98) * gust;
 
-          float waveX = sin(t * 2.4 - h * 3.1) * 0.0058
-                      + sin(t * 6.9 - h * 5.6) * 0.0028
-                      + cos(t * 12.7 - h * 8.2) * 0.0012;
-          float waveZ = cos(t * 2.0 - h * 2.8) * 0.0048
-                      + sin(t * 5.7 - h * 4.9) * 0.0022
-                      + sin(t * 11.3 - h * 7.4) * 0.0010;
-          float tipWhip = sin(t * 15.2 - h * 9.5) * 0.0018 * pow(h, 2.2) * (0.4 + uOuter * 0.9);
+          float turbX = (noise3D(vec3(t * 3.8, h * 3.2 - t * 4.5, uPhase)) - 0.5) * 0.018
+                      + (noise3D(vec3(t * 9.5, h * 6.0 - t * 8.2, uPhase + 3.1)) - 0.5) * 0.0065;
+          float turbZ = (noise3D(vec3(t * 3.4, h * 3.0 - t * 4.1, uPhase + 7.4)) - 0.5) * 0.015
+                      + (noise3D(vec3(t * 8.8, h * 5.5 - t * 7.6, uPhase + 11.2)) - 0.5) * 0.0055;
+          float tipWhip = (noise3D(vec3(t * 14.0, h * 8.0 - t * 11.0, uPhase)) - 0.5) * 0.005 * pow(h, 2.1) * (0.4 + uOuter * 0.9);
 
-          float stretch = 1.0 + (sin(t * 5.4) * 0.075 + cos(t * 9.8) * 0.032) * (0.35 + uWind * 0.75) * h;
-          float pinch = 1.0 - sin(t * 6.8 + h * 4.0) * 0.08 * h;
+          float stretch = 1.0 + (noise3D(vec3(t * 4.6, 2.3, uPhase)) - 0.45) * 0.18 * (0.35 + uWind * 0.8) * h;
+          float pinch = 1.0 - (noise3D(vec3(t * 6.2, h * 4.0 - t * 5.0, uPhase)) - 0.5) * 0.14 * h;
 
           vec3 pos = position;
-          pos.x = (pos.x * pinch + (waveX + tipWhip) * bend) * max(0.01, uLitLevel);
-          pos.z = (pos.z * pinch + waveZ * bend) * max(0.01, uLitLevel);
+          pos.x = (pos.x * pinch + (turbX + tipWhip) * bend) * max(0.01, uLitLevel);
+          pos.z = (pos.z * pinch + turbZ * bend) * max(0.01, uLitLevel);
           pos.y *= stretch * max(0.01, uLitLevel);
 
-          vPulse = 0.92 + 0.14 * sin(t * 7.6 - h * 3.0);
+          vTurb = noise3D(vec3(t * 5.5, h * 5.0 - t * 6.5, uPhase));
+          vPulse = 0.90 + 0.18 * vTurb;
           vec4 mv = modelViewMatrix * vec4(pos, 1.0);
           vViewPos = -mv.xyz;
           vNormalView = normalize(normalMatrix * normal);
@@ -343,23 +484,26 @@ export class CandleSystem {
         varying vec3 vNormalView;
         varying vec3 vViewPos;
         varying float vPulse;
+        varying float vTurb;
         void main() {
           if (uLitLevel < 0.01) discard;
           float h = clamp(vUv.y, 0.0, 1.0);
           vec3 V = normalize(vViewPos);
           float ndotv = abs(dot(normalize(vNormalView), V));
-          float edgeSoft = pow(ndotv, mix(0.62, 1.12, uOuter));
+          float edgeSoft = pow(ndotv, mix(0.60, 1.18, uOuter));
 
-          float gap = smoothstep(0.02, 0.11, h);
-          vec3 blueBase = vec3(0.14, 0.40, 1.22) * (1.0 - smoothstep(0.06, 0.25, h));
-          vec3 hotCore = vec3(2.25, 1.72, 0.88) * smoothstep(0.15, 0.42, h) * (1.0 - smoothstep(0.68, 0.98, h));
-          vec3 orangeTip = vec3(1.55, 0.62, 0.12) * smoothstep(0.44, 0.85, h) * (1.0 - smoothstep(0.84, 1.0, h));
+          // Authentic candle flame anatomy: dark vapor core near wick -> vivid blue base -> incandescent white-gold -> amber tip
+          float gap = smoothstep(0.018, 0.10, h);
+          float darkVaporCore = 1.0 - (1.0 - uOuter) * smoothstep(0.05, 0.14, h) * (1.0 - smoothstep(0.16, 0.28, h)) * pow(ndotv, 2.0) * 0.52;
+          vec3 blueBase = vec3(0.16, 0.44, 1.38) * (1.0 - smoothstep(0.05, 0.23, h)) * (0.65 + 0.35 * uOuter);
+          vec3 hotCore = vec3(2.45, 1.88, 0.98) * smoothstep(0.14, 0.40, h) * (1.0 - smoothstep(0.66, 0.96, h));
+          vec3 orangeTip = vec3(1.62, 0.60, 0.10) * smoothstep(0.42, 0.84, h) * (1.0 - smoothstep(0.84, 1.0, h));
 
-          float vertFade = gap * (1.0 - smoothstep(0.77, 1.0, h));
-          float contrastBoost = mix(0.82, 1.18, uCandleDominance);
-          float layerWeight = mix(1.05, 0.50, uOuter) * contrastBoost * vPulse * uLitLevel;
-          float alpha = vertFade * edgeSoft * mix(0.96, 0.56, uOuter) * uLitLevel;
-          vec3 col = (blueBase * 0.92 + hotCore + orangeTip) * edgeSoft * layerWeight;
+          float vertFade = gap * (1.0 - smoothstep(0.76, 1.0, h));
+          float contrastBoost = mix(0.84, 1.20, uCandleDominance);
+          float layerWeight = mix(1.06, 0.48, uOuter) * contrastBoost * vPulse * uLitLevel;
+          float alpha = vertFade * edgeSoft * mix(0.96, 0.54, uOuter) * uLitLevel;
+          vec3 col = (blueBase * 0.92 + (hotCore + orangeTip) * darkVaporCore) * edgeSoft * layerWeight * (0.94 + 0.12 * vTurb);
 
           gl_FragColor = vec4(col, alpha);
         }
@@ -367,30 +511,19 @@ export class CandleSystem {
     });
   }
 
-  _buildCandle(altarGroup, brassMat, sharedCandleGeo, sharedWickGeo, innerFlameGeo, outerFlameGeo, smokeTex, trayWaxMat, xPos, phase) {
+  _buildCandle(altarGroup, brassMat, sharedStickGeo, sharedCandleGeo, sharedWickGeo, innerFlameGeo, outerFlameGeo, smokeTex, trayWaxMat, xPos, phase) {
     const root = new THREE.Group();
     root.position.set(xPos, CHAPEL_DIMS.ALTAR_TOP_Y, 0.22);
     altarGroup.add(root);
 
-    const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.084, 0.032, 24), brassMat);
-    foot.position.y = 0.016;
-    foot.castShadow = true;
-    root.add(foot);
+    // Ornate turned antique brass candlestick
+    const candlestick = new THREE.Mesh(sharedStickGeo, brassMat);
+    candlestick.castShadow = true;
+    candlestick.receiveShadow = true;
+    root.add(candlestick);
 
-    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.022, 0.13, 16), brassMat);
-    stem.position.y = 0.095;
-    stem.castShadow = true;
-    root.add(stem);
-
-    const bobeche = new THREE.Mesh(new THREE.CylinderGeometry(0.092, 0.042, 0.025, 28), brassMat);
-    bobeche.position.y = 0.165;
-    bobeche.castShadow = true;
-    bobeche.receiveShadow = true;
-    root.add(bobeche);
-
-    const TRAY_TOP = 0.178;
-
-    const trayWax = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.058, 0.004, 28), trayWaxMat);
+    // Melted wax pooled in the bobèche dish
+    const trayWax = new THREE.Mesh(new THREE.CylinderGeometry(0.050, 0.055, 0.004, 28), trayWaxMat);
     trayWax.position.y = TRAY_TOP + 0.001;
     trayWax.scale.set(0.58, 0.4, 0.58);
     root.add(trayWax);
@@ -401,21 +534,36 @@ export class CandleSystem {
     body.receiveShadow = true;
     root.add(body);
 
-    // 凹陷熔池内的液态蜡面
+    // Recessed liquid melt pool
     const poolMat = this._createMeltPoolMaterial(phase);
-    const pool = new THREE.Mesh(new THREE.CircleGeometry(0.0166, 28), poolMat);
+    const pool = new THREE.Mesh(new THREE.CircleGeometry(0.0168, 32), poolMat);
     pool.rotation.x = -Math.PI / 2;
     root.add(pool);
 
+    // Curved braided wick + glowing incandescent carbon ember bead at the tip
+    const wickGroup = new THREE.Group();
+    wickGroup.rotation.y = phase * 2.1;
+    root.add(wickGroup);
+
     const wickMat = new THREE.MeshStandardMaterial({
-      color: '#1b1512',
-      emissive: '#a82c08',
-      emissiveIntensity: 0.18,
-      roughness: 0.92
+      color: '#191310',
+      emissive: '#942405',
+      emissiveIntensity: 0.14,
+      roughness: 0.94
     });
     const wick = new THREE.Mesh(sharedWickGeo, wickMat);
-    wick.rotation.y = phase * 2.1;
-    root.add(wick);
+    wickGroup.add(wick);
+
+    const emberMat = new THREE.MeshStandardMaterial({
+      color: '#22120a',
+      emissive: '#ff5210',
+      emissiveIntensity: 2.2,
+      roughness: 0.85
+    });
+    const emberTip = new THREE.Mesh(new THREE.SphereGeometry(0.0021, 10, 8), emberMat);
+    emberTip.scale.set(1.0, 1.35, 1.0);
+    emberTip.position.set(0.0036, 0.0089, 0.0014);
+    wickGroup.add(emberTip);
 
     const innerFlameMat = this._createFlameLayerMaterial(phase, false);
     const innerFlame = new THREE.Mesh(innerFlameGeo, innerFlameMat);
@@ -431,21 +579,23 @@ export class CandleSystem {
     light.shadow.bias = -0.0005;
     root.add(light);
 
+    // 24 curling post-snuff smoke wisps
     const smokeSprites = [];
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < 24; i++) {
       const sp = new THREE.Sprite(new THREE.SpriteMaterial({
         map: smokeTex,
+        color: '#d8d4ce',
         transparent: true,
         opacity: 0,
         depthWrite: false
       }));
-      sp.scale.set(0.02, 0.02, 1);
+      sp.scale.set(0.015, 0.015, 1);
       root.add(sp);
-      smokeSprites.push({ sprite: sp, life: 0, maxLife: 2.2, vx: 0, vz: 0 });
+      smokeSprites.push({ sprite: sp, life: 0, maxLife: 2.6, vx: 0, vz: 0, curlPhase: i * 0.7 });
     }
 
     return {
-      root, trayWax, body, waxMat, pool, poolMat, wick, wickMat,
+      root, trayWax, body, waxMat, pool, poolMat, wickGroup, wickMat, emberMat,
       innerFlame, innerFlameMat, outerFlame, outerFlameMat,
       light, trayTop: TRAY_TOP, phase,
       height: INITIAL_CANDLE_H,
@@ -483,10 +633,9 @@ export class CandleSystem {
 
     c.waxMat.uniforms.uCandleHeight.value = c.height;
     c.waxMat.uniforms.uBurnProgress.value = bp;
-    // 顶部锚定在 topY，底部由着色器在 -c.height 处平滑截断，蜡泪绝不被压扁
     c.body.position.y = topY;
     c.pool.position.y = topY - 0.0115;
-    c.wick.position.y = topY - 0.001;
+    c.wickGroup.position.y = topY - 0.001;
     c.innerFlame.position.set(0, topY + 0.006, 0);
     c.outerFlame.position.set(0, topY + 0.006, 0);
     c.light.position.set(0, topY + 0.040, 0.015);
@@ -516,7 +665,7 @@ export class CandleSystem {
     c.lit = state;
     if (!state) {
       c.emberLevel = 1.0;
-      c.smokeTimer = 3.2;
+      c.smokeTimer = 3.8;
     }
   }
 
@@ -536,7 +685,7 @@ export class CandleSystem {
     for (const c of this.candles) {
       const targetLit = c.lit ? 1.0 : 0.0;
       c.litLevel = THREE.MathUtils.lerp(c.litLevel, targetLit, Math.min(1, dt * (c.lit ? 4.5 : 8.0)));
-      if (c.emberLevel > 0) c.emberLevel = Math.max(0, c.emberLevel - dt * 0.35);
+      if (c.emberLevel > 0) c.emberLevel = Math.max(0, c.emberLevel - dt * 0.28);
 
       if (this.isBurning && c.lit && this.burnRateMultiplier > 0 && c.height > MIN_CANDLE_H) {
         c.height = Math.max(MIN_CANDLE_H, c.height - 0.000008 * this.burnRateMultiplier * dt);
@@ -559,7 +708,11 @@ export class CandleSystem {
       const dayInteraction = THREE.MathUtils.lerp(1.55, 3.35, candleDominance);
       c.light.intensity = dayInteraction * flicker * burnScale * c.litLevel;
       c.light.distance = THREE.MathUtils.lerp(6.0, 12.6, candleDominance);
-      c.wickMat.emissiveIntensity = (0.14 + 0.10 * Math.sin(t * 6.4)) * c.litLevel + c.emberLevel * 0.55;
+
+      // Glowing carbon ember tip pulses when lit and lingers as a dying coal after snuffing
+      const emberPulse = 0.88 + 0.20 * Math.sin(t * 7.2);
+      c.wickMat.emissiveIntensity = (0.12 + 0.08 * Math.sin(t * 6.4)) * c.litLevel + c.emberLevel * 0.35;
+      c.emberMat.emissiveIntensity = (2.2 * emberPulse) * c.litLevel + (1.85 * Math.pow(c.emberLevel, 1.4));
 
       if (c.smokeTimer > 0) c.smokeTimer = Math.max(0, c.smokeTimer - dt);
       for (let i = 0; i < c.smokeSprites.length; i++) {
@@ -567,18 +720,20 @@ export class CandleSystem {
         if (item.life > 0) {
           item.life -= dt;
           const prog = 1 - Math.max(0, item.life / item.maxLife);
-          item.sprite.position.y += dt * (0.065 + 0.03 * prog);
-          item.sprite.position.x += dt * (item.vx + Math.sin(elapsed * 2.2 + i) * 0.012 * (0.4 + w));
-          item.sprite.position.z += dt * item.vz;
-          const sc = 0.014 + prog * 0.055;
-          item.sprite.scale.set(sc, sc, 1);
-          item.sprite.material.opacity = Math.sin(prog * Math.PI) * 0.28 * (1 - prog * 0.5);
-        } else if (c.smokeTimer > 0 && Math.random() < dt * 5.5) {
-          item.maxLife = 1.8 + Math.random() * 1.1;
+          const curlX = Math.sin(elapsed * 2.6 + prog * 7.5 + item.curlPhase) * 0.018 * (0.35 + w);
+          const curlZ = Math.cos(elapsed * 2.1 + prog * 6.2 + item.curlPhase) * 0.014 * (0.35 + w);
+          item.sprite.position.y += dt * (0.062 + 0.036 * prog);
+          item.sprite.position.x += dt * (item.vx + curlX);
+          item.sprite.position.z += dt * (item.vz + curlZ);
+          const sc = 0.010 + prog * 0.062;
+          item.sprite.scale.set(sc, sc * (1.15 + prog * 0.35), 1);
+          item.sprite.material.opacity = Math.sin(prog * Math.PI) * 0.24 * (1 - prog * 0.45);
+        } else if (c.smokeTimer > 0 && Math.random() < dt * 9.5) {
+          item.maxLife = 2.0 + Math.random() * 1.2;
           item.life = item.maxLife;
-          item.vx = (Math.random() - 0.5) * 0.012;
-          item.vz = (Math.random() - 0.5) * 0.012;
-          item.sprite.position.set(0, c.trayTop + c.height + 0.010, 0);
+          item.vx = (Math.random() - 0.5) * 0.008;
+          item.vz = (Math.random() - 0.5) * 0.008;
+          item.sprite.position.set(0.003, c.trayTop + c.height + 0.009, 0.001);
         } else {
           item.sprite.material.opacity = 0;
         }
