@@ -4,6 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Hilda's Personal Chapel</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600&family=EB+Garamond:ital,wght@0,400;0,500;1,400&display=swap" />
   <link rel="stylesheet" href="./css/style.css" />
   <script type="importmap">
     {
@@ -35,7 +38,7 @@
       </svg>
     </button>
 
-    <button class="icon-btn" id="btnMenuTime" data-menu="menuTime" title="时刻、天象与日月光">
+    <button class="icon-btn" id="btnMenuTime" data-menu="menuTime" title="时刻、天象、时辰与默想计时">
       <svg viewBox="0 0 24 24">
         <circle cx="12" cy="12" r="4.3"/>
         <path d="M12 2.5v2.2M12 19.3v2.2M4.8 4.8l1.6 1.6M17.6 17.6l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.8 19.2l1.6-1.6M17.6 6.4l1.6-1.6"/>
@@ -84,9 +87,9 @@
     </div>
   </div>
 
-  <!-- Popover 2: Ignition -->
+  <!-- Popover 2: Ignition & Independent Candle Controls -->
   <div class="popover" id="menuIgnite">
-    <h3 data-i18n="title_ignite">蜡烛点燃状态</h3>
+    <h3 data-i18n="title_ignite">蜡烛点燃与独立控制</h3>
     <div class="row-btns">
       <button id="btnLightAll" class="active" data-i18n="light_all">全部点燃</button>
       <button id="btnSnuffAll" data-i18n="snuff_all">全部熄灭</button>
@@ -96,13 +99,21 @@
       <button id="btnToggleRight" class="active" data-i18n="right_lit">右烛：已点燃</button>
     </div>
     <div class="divider"></div>
+    <div class="ctrl">
+      <label><span data-i18n="lbl_candle_target">操作目标</span></label>
+      <div class="row-btns" id="candleTargetBar" style="margin-bottom:8px;">
+        <button data-target="both" class="active" data-i18n="ct_both">双烛联动</button>
+        <button data-target="left" data-i18n="ct_left">仅左烛</button>
+        <button data-target="right" data-i18n="ct_right">仅右烛</button>
+      </div>
+    </div>
     <div class="row-btns" style="margin-bottom:0;">
       <button id="burnToggleBtn" class="active" data-i18n="burn_on">燃耗变短：进行中</button>
       <button id="relitBtn" data-i18n="relit_new">换新长烛</button>
     </div>
   </div>
 
-  <!-- Popover 3: Time & Weather -->
+  <!-- Popover 3: Time, Weather & Contemplation Timer -->
   <div class="popover" id="menuTime">
     <h3 data-i18n="title_time">时刻、天象与日月光</h3>
     <div class="row-btns" id="timePresets">
@@ -112,8 +123,11 @@
       <button data-hour="22.8" class="active" data-i18n="t_night">深夜</button>
     </div>
     <div class="ctrl">
-      <label><span data-i18n="lbl_clock">当前时刻</span><span id="hourVal">22:48 · 深夜</span></label>
+      <label><span data-i18n="lbl_clock">当前时刻</span><span id="hourVal">22:48 · 夜祷 Completorium</span></label>
       <input id="hourSlider" type="range" min="0" max="24" step="0.05" value="22.8" />
+    </div>
+    <div class="row-btns" style="margin-top:8px;margin-bottom:0;">
+      <button id="btnSyncClock" data-i18n="sync_clock_off">同步本地时刻：关</button>
     </div>
     <div class="divider"></div>
     <div class="ctrl">
@@ -128,18 +142,37 @@
       <label><span data-i18n="lbl_shaft">阳光 / 月光透射强度</span><span id="shaftVal">0.85</span></label>
       <input id="shaftSlider" type="range" min="0.00" max="1.40" step="0.05" value="0.85" />
     </div>
+    <div class="divider"></div>
+    <div class="ctrl">
+      <label><span data-i18n="lbl_timer">默想计时（起止钟声）</span><span id="timerStateVal">--</span></label>
+      <div class="row-btns" id="timerBar" style="margin-bottom:0;">
+        <button data-mins="5">5m</button>
+        <button data-mins="10">10m</button>
+        <button data-mins="15">15m</button>
+        <button data-mins="30">30m</button>
+        <button id="btnTimerStop" data-i18n="timer_stop">停止</button>
+      </div>
+    </div>
   </div>
 
   <!-- Popover 4: Physics & Post-processing -->
   <div class="popover" id="menuPhysics">
     <h3 data-i18n="title_physics">蜂蜡物理与光学参数</h3>
     <div class="ctrl">
+      <label><span data-i18n="lbl_candle_target">调节对象</span></label>
+      <div class="row-btns" id="physicsTargetBar" style="margin-bottom:8px;">
+        <button data-target="both" class="active" data-i18n="ct_both">双烛联动</button>
+        <button data-target="left" data-i18n="ct_left">仅左烛</button>
+        <button data-target="right" data-i18n="ct_right">仅右烛</button>
+      </div>
+    </div>
+    <div class="ctrl">
       <label><span data-i18n="lbl_height">剩余烛高</span><span id="candleHVal">0.540 m</span></label>
       <input id="candleHSlider" type="range" min="0.14" max="0.68" step="0.002" value="0.54" />
     </div>
     <div class="ctrl">
-      <label><span data-i18n="lbl_burnrate">燃耗加速倍率</span><span id="burnRateVal">60×</span></label>
-      <input id="burnRateSlider" type="range" min="0" max="300" step="5" value="60" />
+      <label><span data-i18n="lbl_burnrate">燃耗加速倍率</span><span id="burnRateVal">10×</span></label>
+      <input id="burnRateSlider" type="range" min="0" max="300" step="5" value="10" />
     </div>
     <div class="ctrl">
       <label><span data-i18n="lbl_sss">蜂蜡三通道透射</span><span id="sssVal">1.18</span></label>
@@ -210,7 +243,7 @@
     <div class="divider"></div>
 
     <div class="audio-row">
-      <span data-i18n="lbl_sacred_music">格里高利圣咏（多利亚调式）</span>
+      <span data-i18n="lbl_sacred_music">格里高利圣咏（圣咏团）</span>
       <button id="btnSacredAudio" data-i18n="off">关闭</button>
     </div>
     <div class="ctrl">
@@ -219,6 +252,34 @@
     </div>
   </div>
 
+  <!-- Bottom-left Illuminated Medieval Breviary (non-blocking, altar stays fully visible) -->
+  <div class="psalm-modal" id="psalmModal" aria-hidden="true">
+    <div class="psalm-card" id="psalmCard">
+      <div class="psalm-rubric">
+        <span class="psalm-rubric-mark">✦</span>
+        <span>LIBER PSALMORUM</span>
+        <span class="psalm-rubric-mark">✦</span>
+      </div>
+      <div class="psalm-header">
+        <div class="psalm-nav">
+          <button id="btnPsalmPrev" title="Previous">‹</button>
+          <select id="psalmSelect" aria-label="Select Psalm"></select>
+          <button id="btnPsalmNext" title="Next">›</button>
+        </div>
+        <div class="psalm-actions">
+          <button id="btnPsalmHour" data-i18n="psalm_hour_btn">时辰诗篇</button>
+          <button id="btnPsalmClose" title="Close">×</button>
+        </div>
+      </div>
+      <div class="psalm-body" id="psalmBody"></div>
+      <div class="psalm-meta">
+        <span id="psalmRef"></span>
+        <span class="psalm-hint" data-i18n="psalm_hint">滚动阅读 · Esc 或 × 关闭</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="timer-pill" id="timerPill"></div>
   <div class="info-foot" id="statusBox"></div>
   <div class="dev-credit">Soli Deo Gloria · © 2026 Hilda Xiao · MIT License</div>
 

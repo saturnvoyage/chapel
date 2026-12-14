@@ -107,7 +107,6 @@ function createRecessedCandleGeometry() {
         * smoothstepJS(-0.16, -0.025, y) * smoothstepJS(0.0, -0.010, y) * 0.0029;
       const dripB = Math.pow(Math.max(0, Math.cos(angle * 2.0 - 1.15)), 10.0)
         * smoothstepJS(-0.10, -0.015, y) * smoothstepJS(0.0, -0.008, y) * 0.0021;
-      // Rounded bulbous droplet tip at bottom of dripA
       const beadA = Math.pow(Math.max(0, Math.sin(angle * 3.0 + 0.35)), 9.0)
         * Math.exp(-Math.pow((y + 0.135) / 0.014, 2.0)) * 0.0014;
       const totalDrip = dripA + dripB + beadA;
@@ -141,7 +140,6 @@ function createFlameShellGeometry(radiusScale = 1.0, heightScale = 1.0) {
   return new THREE.LatheGeometry(pts, 24);
 }
 
-// Shared GLSL 3D value noise for organic beeswax bloom, micro-pitting, and flame turbulence
 const GLSL_NOISE_3D = /* glsl */`
   float hash31(vec3 p) {
     p = fract(p * 0.1031);
@@ -184,7 +182,7 @@ export class CandleSystem {
   constructor(scene, altarGroup, brassMat) {
     this.scene = scene;
     this.isBurning = true;
-    this.burnRateMultiplier = 60;
+    this.burnRateMultiplier = 10; // Dignified realistic default burn speed (was 60x)
     this.qualityMode = 'high';
 
     this.sharedUniforms = {
@@ -275,7 +273,6 @@ export class CandleSystem {
         ${GLSL_NOISE_3D}
 
         void main() {
-          // 3D noise micro-surface normal perturbation (hand-dipped horizontal strata + fine wax pores)
           vec3 pMacro = vLocalPos * vec3(48.0, 26.0, 48.0);
           vec3 pFine = vLocalPos * vec3(190.0, 240.0, 190.0);
           float nBloom = fbm3D(pMacro);
@@ -294,7 +291,6 @@ export class CandleSystem {
           float dist = length(toFlame);
           vec3 L = toFlame / max(dist, 0.0001);
 
-          // 3-channel Beer-Lambert subsurface scattering in the warm upper zone
           float distFromTop = max(0.0, -vLocalPos.y);
           float rCyl = length(vLocalPos.xz);
           float thinRimBoost = smoothstep(0.021, 0.017, rCyl) * smoothstep(0.035, 0.0, distFromTop);
@@ -308,21 +304,17 @@ export class CandleSystem {
           vec3 sss = transmittance * vec3(1.62, 0.96, 0.40) * topMask * backScatter * uSssGain
                    * (1.15 + 0.45 * uCandleDominance) * uLitLevel;
 
-          // Organic 3D-noise beeswax bloom / crystalline white frost on cooler lower body
           float frostNoise = smoothstep(0.28, 0.78, nBloom * 0.75 + nMicro * 0.25);
           float frostMask = smoothstep(0.055, 0.22, distFromTop) * (0.14 + 0.42 * frostNoise) * uFrostGain;
-          // Slight warm honey-amber variation across the wax body
           vec3 waxTint = uBaseColor * (0.94 + 0.12 * nBloom);
           vec3 albedo = mix(waxTint, uFrostColor, clamp(frostMask, 0.0, 0.78));
 
-          // Glossy warmed wax near top vs. matte frosted wax below
           float warmGloss = (1.0 - smoothstep(0.01, 0.09, distFromTop)) * uLitLevel;
           float specPow = mix(mix(28.0, 10.0, frostMask), 72.0, warmGloss);
           float specStr = mix(0.16 - 0.08 * frostMask, 0.32, warmGloss);
           vec3 H = normalize(L + V);
           float spec = pow(max(0.0, dot(N, H)), specPow) * specStr * uLitLevel;
 
-          // Ambient & sky fill + grazing waxy Fresnel
           vec3 envFill = uEnvColor * (0.38 + 0.62 * max(0.0, N.y)) * (uEnvStrength * 1.45);
           float fresnel = pow(1.0 - max(0.0, dot(N, V)), 3.2);
           vec3 rimLight = vec3(0.66, 0.40, 0.14) * fresnel * (0.24 * topMask * uLitLevel + 0.05 * uEnvStrength);
@@ -348,6 +340,7 @@ export class CandleSystem {
         uEnvColor: u.uEnvColor,
         uEnvStrength: u.uEnvStrength,
         uLitLevel: { value: 1.0 },
+        uPoolHeat: { value: 1.0 },
         uFlamePos: { value: new THREE.Vector3() },
         uPhase: { value: phase }
       },
@@ -368,6 +361,7 @@ export class CandleSystem {
         uniform vec3 uEnvColor;
         uniform float uEnvStrength;
         uniform float uLitLevel;
+        uniform float uPoolHeat;
         uniform vec3 uFlamePos;
         uniform float uPhase;
         varying vec3 vWorldPos;
@@ -378,7 +372,6 @@ export class CandleSystem {
           float r = length(vLocalXy);
           float radialFrac = clamp(r / 0.0168, 0.0, 1.0);
 
-          // Meniscus curvature upward at rim + subtle convection capillary ripples
           vec2 dirR = r > 0.0001 ? (vLocalXy / r) : vec2(0.0);
           float meniscus = smoothstep(0.68, 1.0, radialFrac) * 0.16;
           float ripX = sin(vLocalXy.x * 290.0 + t * 1.9 + sin(vLocalXy.y * 210.0 - t * 1.4)) * 0.022 * (0.4 + uWind) * uLitLevel;
@@ -389,7 +382,6 @@ export class CandleSystem {
           vec3 L = normalize(uFlamePos - vWorldPos);
           vec3 H = normalize(L + V);
 
-          // Deep translucent honey-amber pool: darker center absorption over submerged wick, glowing rim wall
           float wickShadow = 1.0 - smoothstep(0.0018, 0.0046, r);
           float rimGlow = smoothstep(0.45, 0.98, radialFrac);
           vec3 deepAmber = vec3(0.42, 0.19, 0.035);
@@ -397,16 +389,17 @@ export class CandleSystem {
           vec3 litWax = mix(deepAmber, brightRim, rimGlow);
           vec3 unlitWax = vec3(0.46, 0.37, 0.23) * (0.25 + uEnvStrength * 1.25);
 
-          // Sharp liquid flame reflection + Fresnel grazing reflection of chapel/sky
           float ndotv = max(0.0, dot(N, V));
           float fresnel = 0.04 + 0.96 * pow(1.0 - ndotv, 4.2);
           float flameSpec = pow(max(0.0, dot(N, H)), 140.0) * 3.4 + pow(max(0.0, dot(N, H)), 18.0) * 0.38;
           vec3 envRefl = mix(uEnvColor * (0.6 + uEnvStrength * 1.8), vec3(1.1, 0.65, 0.22), 0.45 * uLitLevel) * fresnel * 0.65;
 
+          // Cooling liquid wax stays dark translucent honey-glossy for ~15-20s after snuffing before clouding over
+          vec3 coolingLiquid = mix(unlitWax, vec3(0.40, 0.25, 0.09) * (0.35 + uEnvStrength * 1.4) + envRefl * 0.95, uPoolHeat);
           vec3 litCol = litWax * (0.62 + 0.38 * max(0.0, dot(N, L)))
                       + vec3(1.65, 1.10, 0.48) * flameSpec * uPoolGain
                       + envRefl;
-          vec3 col = mix(unlitWax, litCol, uLitLevel);
+          vec3 col = mix(coolingLiquid, litCol, uLitLevel);
           col = mix(col, vec3(0.035, 0.022, 0.015), wickShadow * 0.90);
 
           gl_FragColor = vec4(col, 1.0);
@@ -449,7 +442,6 @@ export class CandleSystem {
           float h = clamp(uv.y, 0.0, 1.0);
           float t = uTime + uPhase;
 
-          // Turbulent convection noise instead of pure periodic sine waves
           float nGust = noise3D(vec3(t * 0.55, 1.7, uPhase));
           float gust = 0.62 + 0.65 * pow(nGust, 1.6);
           float bend = pow(h, 1.55) * (0.14 + uWind * 0.98) * gust;
@@ -492,12 +484,11 @@ export class CandleSystem {
           float ndotv = abs(dot(normalize(vNormalView), V));
           float edgeSoft = pow(ndotv, mix(0.60, 1.18, uOuter));
 
-          // Authentic candle flame anatomy: dark vapor core near wick -> vivid blue base -> incandescent white-gold -> amber tip
           float gap = smoothstep(0.018, 0.10, h);
           float darkVaporCore = 1.0 - (1.0 - uOuter) * smoothstep(0.05, 0.14, h) * (1.0 - smoothstep(0.16, 0.28, h)) * pow(ndotv, 2.0) * 0.52;
           vec3 blueBase = vec3(0.16, 0.44, 1.38) * (1.0 - smoothstep(0.05, 0.23, h)) * (0.65 + 0.35 * uOuter);
-          vec3 hotCore = vec3(2.45, 1.88, 0.98) * smoothstep(0.14, 0.40, h) * (1.0 - smoothstep(0.66, 0.96, h));
-          vec3 orangeTip = vec3(1.62, 0.60, 0.10) * smoothstep(0.42, 0.84, h) * (1.0 - smoothstep(0.84, 1.0, h));
+          vec3 hotCore = vec3(2.55, 2.08, 1.24) * smoothstep(0.14, 0.40, h) * (1.0 - smoothstep(0.66, 0.96, h));
+          vec3 orangeTip = vec3(1.58, 0.68, 0.16) * smoothstep(0.42, 0.84, h) * (1.0 - smoothstep(0.84, 1.0, h));
 
           float vertFade = gap * (1.0 - smoothstep(0.76, 1.0, h));
           float contrastBoost = mix(0.84, 1.20, uCandleDominance);
@@ -516,13 +507,12 @@ export class CandleSystem {
     root.position.set(xPos, CHAPEL_DIMS.ALTAR_TOP_Y, 0.22);
     altarGroup.add(root);
 
-    // Ornate turned antique brass candlestick
+    // Ornate turned antique brass candlestick (castShadow=false avoids dark circular shadow dots on floor in front of altar columns)
     const candlestick = new THREE.Mesh(sharedStickGeo, brassMat);
-    candlestick.castShadow = true;
+    candlestick.castShadow = false;
     candlestick.receiveShadow = true;
     root.add(candlestick);
 
-    // Melted wax pooled in the bobèche dish
     const trayWax = new THREE.Mesh(new THREE.CylinderGeometry(0.050, 0.055, 0.004, 28), trayWaxMat);
     trayWax.position.y = TRAY_TOP + 0.001;
     trayWax.scale.set(0.58, 0.4, 0.58);
@@ -530,17 +520,15 @@ export class CandleSystem {
 
     const waxMat = this._createBeeswaxMaterial();
     const body = new THREE.Mesh(sharedCandleGeo, waxMat);
-    body.castShadow = true;
+    body.castShadow = false;
     body.receiveShadow = true;
     root.add(body);
 
-    // Recessed liquid melt pool
     const poolMat = this._createMeltPoolMaterial(phase);
     const pool = new THREE.Mesh(new THREE.CircleGeometry(0.0168, 32), poolMat);
     pool.rotation.x = -Math.PI / 2;
     root.add(pool);
 
-    // Curved braided wick + glowing incandescent carbon ember bead at the tip
     const wickGroup = new THREE.Group();
     wickGroup.rotation.y = phase * 2.1;
     root.add(wickGroup);
@@ -573,27 +561,27 @@ export class CandleSystem {
     const outerFlame = new THREE.Mesh(outerFlameGeo, outerFlameMat);
     root.add(outerFlame);
 
-    const light = new THREE.PointLight('#ff9e3b', 1.65, 7.6, 2.0);
+    // Calibrated creamy warm beeswax gold (~2150K, avoids reddish-orange cast on pale limestone & Madonna)
+    const light = new THREE.PointLight('#ffbd69', 1.65, 7.8, 1.95);
     light.castShadow = true;
     light.shadow.mapSize.set(1024, 1024);
-    light.shadow.radius = 4.5;
-    light.shadow.bias = -0.0006;
-    light.shadow.normalBias = 0.016;
+    light.shadow.radius = 5.0;
+    light.shadow.bias = -0.0007;
+    light.shadow.normalBias = 0.018;
     root.add(light);
 
-    // 24 curling post-snuff smoke wisps
     const smokeSprites = [];
-    for (let i = 0; i < 24; i++) {
+    for (let i = 0; i < 48; i++) {
       const sp = new THREE.Sprite(new THREE.SpriteMaterial({
         map: smokeTex,
-        color: '#d8d4ce',
+        color: '#cfdbe8',
         transparent: true,
         opacity: 0,
         depthWrite: false
       }));
-      sp.scale.set(0.015, 0.015, 1);
+      sp.scale.set(0.008, 0.008, 1);
       root.add(sp);
-      smokeSprites.push({ sprite: sp, life: 0, maxLife: 2.6, vx: 0, vz: 0, curlPhase: i * 0.7 });
+      smokeSprites.push({ sprite: sp, life: 0, maxLife: 3.2, vx: 0, vz: 0, curlPhase: i * 0.42, baseX: 0, baseZ: 0 });
     }
 
     return {
@@ -602,9 +590,13 @@ export class CandleSystem {
       light, trayTop: TRAY_TOP, phase,
       height: INITIAL_CANDLE_H,
       lit: true,
+      burning: true,
       litLevel: 1.0,
+      poolHeat: 1.0,
       emberLevel: 0.0,
-      smokeTimer: 0,
+      emberTimer: 0.0,
+      smokeTimer: 0.0,
+      smokeSpawnAccum: 0.0,
       smokeSprites
     };
   }
@@ -653,6 +645,14 @@ export class CandleSystem {
     c.poolMat.uniforms.uFlamePos.value.copy(worldFlame);
   }
 
+  setCandleHeight(idx, h) {
+    const c = this.candles[idx];
+    if (!c) return;
+    this.scene.updateMatrixWorld(true);
+    c.height = h;
+    this.syncSingle(c);
+  }
+
   setAllHeight(h) {
     this.scene.updateMatrixWorld(true);
     for (const c of this.candles) {
@@ -661,13 +661,30 @@ export class CandleSystem {
     }
   }
 
-  setLit(idx, state) {
+  setCandleBurning(idx, state) {
+    const c = this.candles[idx];
+    if (c) c.burning = Boolean(state);
+    this.isBurning = this.candles.some(item => item.burning);
+  }
+
+  setAllBurning(state) {
+    this.isBurning = Boolean(state);
+    for (const c of this.candles) c.burning = this.isBurning;
+  }
+
+  setLit(idx, state, onSnuff = null) {
     const c = this.candles[idx];
     if (!c || c.lit === state) return;
     c.lit = state;
     if (!state) {
       c.emberLevel = 1.0;
-      c.smokeTimer = 3.8;
+      c.emberTimer = 4.2;
+      c.smokeTimer = 6.5;
+      c.smokeSpawnAccum = 1.0;
+      if (typeof onSnuff === 'function') onSnuff();
+    } else {
+      c.emberTimer = 0.0;
+      c.smokeTimer = 0.0;
     }
   }
 
@@ -685,11 +702,27 @@ export class CandleSystem {
     let heightChanged = false;
 
     for (const c of this.candles) {
+      // Authentic extinguish physics: flame snaps out crisply (~0.08s), melt pool cools slowly (~18s)
       const targetLit = c.lit ? 1.0 : 0.0;
-      c.litLevel = THREE.MathUtils.lerp(c.litLevel, targetLit, Math.min(1, dt * (c.lit ? 4.5 : 8.0)));
-      if (c.emberLevel > 0) c.emberLevel = Math.max(0, c.emberLevel - dt * 0.28);
+      c.litLevel = THREE.MathUtils.lerp(c.litLevel, targetLit, Math.min(1, dt * (c.lit ? 5.2 : 28.0)));
+      if (!c.lit && c.litLevel < 0.015) c.litLevel = 0.0;
 
-      if (this.isBurning && c.lit && this.burnRateMultiplier > 0 && c.height > MIN_CANDLE_H) {
+      if (c.lit) {
+        c.poolHeat = Math.min(1.0, c.poolHeat + dt * 0.45);
+      } else {
+        c.poolHeat = Math.max(0.0, c.poolHeat - dt * 0.055);
+      }
+
+      if (c.emberTimer > 0) {
+        c.emberTimer = Math.max(0, c.emberTimer - dt);
+        // Bright orange-red flare for first ~1.0s, then slow ash decay over ~3.2s
+        const eFrac = c.emberTimer / 4.2;
+        c.emberLevel = eFrac > 0.76 ? 1.0 : Math.pow(eFrac / 0.76, 1.55);
+      } else {
+        c.emberLevel = 0.0;
+      }
+
+      if (c.burning && c.lit && this.burnRateMultiplier > 0 && c.height > MIN_CANDLE_H) {
         c.height = Math.max(MIN_CANDLE_H, c.height - 0.000008 * this.burnRateMultiplier * dt);
         this.syncSingle(c);
         heightChanged = true;
@@ -697,6 +730,7 @@ export class CandleSystem {
 
       c.waxMat.uniforms.uLitLevel.value = c.litLevel;
       c.poolMat.uniforms.uLitLevel.value = c.litLevel;
+      c.poolMat.uniforms.uPoolHeat.value = c.poolHeat;
       c.innerFlameMat.uniforms.uLitLevel.value = c.litLevel;
       c.outerFlameMat.uniforms.uLitLevel.value = c.litLevel;
 
@@ -708,34 +742,46 @@ export class CandleSystem {
       const flicker = 1.0 + Math.sin(t * 5.2) * 0.065 + Math.cos(t * 12.1) * 0.028 + Math.sin(t * 19.3) * 0.012;
       const burnScale = 0.88 + 0.12 * (c.height / INITIAL_CANDLE_H);
       const dayInteraction = THREE.MathUtils.lerp(0.85, 1.80, candleDominance);
-      c.light.intensity = dayInteraction * flicker * burnScale * c.litLevel;
+      // Tiny lingering red-coal micro-glow on wick right after snuff
+      const emberLight = c.emberLevel * 0.045;
+      c.light.intensity = dayInteraction * flicker * burnScale * c.litLevel + emberLight;
       c.light.distance = THREE.MathUtils.lerp(4.8, 7.8, candleDominance);
 
-      // Glowing carbon ember tip pulses when lit and lingers as a dying coal after snuffing
       const emberPulse = 0.88 + 0.20 * Math.sin(t * 7.2);
-      c.wickMat.emissiveIntensity = (0.12 + 0.08 * Math.sin(t * 6.4)) * c.litLevel + c.emberLevel * 0.35;
-      c.emberMat.emissiveIntensity = (2.2 * emberPulse) * c.litLevel + (1.85 * Math.pow(c.emberLevel, 1.4));
+      c.wickMat.emissiveIntensity = (0.12 + 0.08 * Math.sin(t * 6.4)) * c.litLevel + c.emberLevel * 0.55;
+      c.emberMat.emissiveIntensity = (2.2 * emberPulse) * c.litLevel + (3.6 * c.emberLevel);
 
-      if (c.smokeTimer > 0) c.smokeTimer = Math.max(0, c.smokeTimer - dt);
+      // Silky laminar-to-curling bluish-white beeswax smoke ribbon
+      if (c.smokeTimer > 0) {
+        c.smokeTimer = Math.max(0, c.smokeTimer - dt);
+        const density = THREE.MathUtils.smoothstep(c.smokeTimer, 0.0, 2.5);
+        c.smokeSpawnAccum += dt * (24.0 * density + 4.0);
+      }
       for (let i = 0; i < c.smokeSprites.length; i++) {
         const item = c.smokeSprites[i];
         if (item.life > 0) {
           item.life -= dt;
           const prog = 1 - Math.max(0, item.life / item.maxLife);
-          const curlX = Math.sin(elapsed * 2.6 + prog * 7.5 + item.curlPhase) * 0.018 * (0.35 + w);
-          const curlZ = Math.cos(elapsed * 2.1 + prog * 6.2 + item.curlPhase) * 0.014 * (0.35 + w);
-          item.sprite.position.y += dt * (0.062 + 0.036 * prog);
-          item.sprite.position.x += dt * (item.vx + curlX);
-          item.sprite.position.z += dt * (item.vz + curlZ);
-          const sc = 0.010 + prog * 0.062;
-          item.sprite.scale.set(sc, sc * (1.15 + prog * 0.35), 1);
-          item.sprite.material.opacity = Math.sin(prog * Math.PI) * 0.24 * (1 - prog * 0.45);
-        } else if (c.smokeTimer > 0 && Math.random() < dt * 9.5) {
-          item.maxLife = 2.0 + Math.random() * 1.2;
+          // Laminar straight rise for first 28% (~10 cm), then break into graceful swirling curls
+          const turbMask = THREE.MathUtils.smoothstep(prog, 0.22, 0.58);
+          const curlX = Math.sin(elapsed * 2.2 - prog * 9.0 + item.curlPhase) * 0.032 * turbMask * (0.45 + w);
+          const curlZ = Math.cos(elapsed * 1.9 - prog * 7.8 + item.curlPhase * 1.3) * 0.026 * turbMask * (0.45 + w);
+          item.sprite.position.y += dt * (0.095 - 0.025 * prog);
+          item.sprite.position.x += dt * (item.vx * turbMask + curlX);
+          item.sprite.position.z += dt * (item.vz * turbMask + curlZ);
+          const sc = THREE.MathUtils.lerp(0.0055, 0.013, Math.min(1, prog / 0.28)) + turbMask * prog * 0.062;
+          item.sprite.scale.set(sc, sc * (1.55 - 0.35 * turbMask), 1);
+          const fadeIn = THREE.MathUtils.smoothstep(prog, 0.0, 0.06);
+          const fadeOut = 1.0 - THREE.MathUtils.smoothstep(prog, 0.38, 1.0);
+          item.sprite.material.opacity = fadeIn * fadeOut * (0.42 - 0.16 * turbMask);
+        } else if (c.smokeTimer > 0 && c.smokeSpawnAccum >= 1.0) {
+          c.smokeSpawnAccum -= 1.0;
+          item.maxLife = 2.6 + Math.random() * 1.1;
           item.life = item.maxLife;
-          item.vx = (Math.random() - 0.5) * 0.008;
-          item.vz = (Math.random() - 0.5) * 0.008;
-          item.sprite.position.set(0.003, c.trayTop + c.height + 0.009, 0.001);
+          item.vx = (Math.random() - 0.5) * 0.014;
+          item.vz = (Math.random() - 0.5) * 0.014;
+          item.sprite.position.set(0.0036, c.trayTop + c.height + 0.010, 0.0014);
+          item.sprite.material.opacity = 0;
         } else {
           item.sprite.material.opacity = 0;
         }

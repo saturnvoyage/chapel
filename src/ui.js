@@ -2,9 +2,28 @@ import * as THREE from 'three';
 import { I18N } from './i18n.js';
 import { CHAPEL_DIMS } from './chapel.js';
 import { INITIAL_CANDLE_H } from './candle.js';
-import { formatClock } from './atmosphere.js';
+import { formatClock, getLiturgicalHourKey } from './atmosphere.js';
 
 export const PIVOT_EPS = 0.01;
+
+// Traditional Liturgy of the Hours -> recommended Psalm (1-indexed Hebrew numbering)
+const LITURGY_PSALM_MAP = {
+  matins_office: 95,
+  lauds: 63,
+  terce: 119,
+  sext: 121,
+  none: 130,
+  vespers_office: 141,
+  compline: 91
+};
+
+const FALLBACK_PSALMS = {
+  23: {
+    l: ['Psalmus David. Dominus regit me, et nihil mihi deerit: in loco pascuae ibi me collocavit.'],
+    z: ['耶和华是我的牧者，我必不致缺乏。祂使我躺卧在青草地上，领我在可安歇的水边。'],
+    e: ['The LORD is my shepherd; I shall not want. He maketh me to lie down in green pastures.']
+  }
+};
 
 export function setupUI({ camera, controls, chapel, candleSys, atmosphere, audioEngine, bloomPass, setQualityMode }) {
   let lang = 'zh';
@@ -12,6 +31,32 @@ export function setupUI({ camera, controls, chapel, candleSys, atmosphere, audio
   let activePreset = 'humanStand';
   let targetFov = 48;
   let camAnim = null;
+
+  // Independent candle target: 'both' | 'left' | 'right'
+  let candleTarget = 'both';
+
+  // Live local time sync state
+  let syncClock = false;
+  let syncIntervalId = null;
+
+  // Prayer / Contemplation timer state
+  let timerRemainingSec = 0;
+  let timerIntervalId = null;
+  let timerDoneTimeoutId = null;
+
+  // Full 150-Psalm Psalter state
+  let psalmsData = null;
+  let currentPsalmNum = 23; // 1..150
+
+  fetch('./assets/psalms.json')
+    .then(r => (r.ok ? r.json() : null))
+    .then(data => {
+      if (Array.isArray(data) && data.length === 150) {
+        psalmsData = data;
+        if (psalmModal.classList.contains('open')) renderPsalm();
+      }
+    })
+    .catch(() => {});
 
   function poseFromEyeAndLook(eyePos, lookAtPoint) {
     const dir = new THREE.Vector3().subVectors(lookAtPoint, eyePos).normalize();
@@ -75,9 +120,39 @@ export function setupUI({ camera, controls, chapel, candleSys, atmosphere, audio
 
   function refreshAtmosphereLabels() {
     const t = I18N[lang];
-    document.getElementById('hourVal').textContent = `${formatClock(atmosphere.hour)} · ${t.phases[atmosphere.phaseKey]}`;
+    const litKey = getLiturgicalHourKey(atmosphere.hour);
+    document.getElementById('hourVal').textContent = `${formatClock(atmosphere.hour)} · ${t.liturgy[litKey]}`;
     const wKey = atmosphere.weather === 'clear' ? 'w_desc_clear' : (atmosphere.weather === 'dark' ? 'w_desc_dark' : 'w_desc_rain');
     document.getElementById('weatherVal').textContent = t[wKey];
+  }
+
+  const candleHSlider = document.getElementById('candleHSlider');
+  const candleHVal = document.getElementById('candleHVal');
+
+  function getTargetCandleHeight() {
+    if (candleTarget === 'left') return candleSys.candles[0].height;
+    if (candleTarget === 'right') return candleSys.candles[1].height;
+    return candleSys.getAverageHeight();
+  }
+
+  function isTargetBurning() {
+    if (candleTarget === 'left') return candleSys.candles[0].burning;
+    if (candleTarget === 'right') return candleSys.candles[1].burning;
+    return candleSys.candles[0].burning || candleSys.candles[1].burning;
+  }
+
+  function syncCandleTargetUI() {
+    document.querySelectorAll('#candleTargetBar button[data-target], #physicsTargetBar button[data-target]').forEach(b => {
+      b.classList.toggle('active', b.dataset.target === candleTarget);
+    });
+    const h = getTargetCandleHeight();
+    candleHSlider.value = h.toFixed(3);
+    candleHVal.textContent = `${h.toFixed(3)} m`;
+
+    const burnBtn = document.getElementById('burnToggleBtn');
+    const bOn = isTargetBurning();
+    burnBtn.textContent = bOn ? I18N[lang].burn_on : I18N[lang].burn_off;
+    burnBtn.classList.toggle('active', bOn);
   }
 
   function updateIgniteUI() {
@@ -95,6 +170,7 @@ export function setupUI({ camera, controls, chapel, candleSys, atmosphere, audio
     bR.textContent = cR.lit ? t.right_lit : t.right_out;
 
     document.getElementById('btnMenuIgnite').classList.toggle('has-on', candleSys.anyLit());
+    syncCandleTargetUI();
   }
 
   function updateAudioUI() {
@@ -117,6 +193,173 @@ export function setupUI({ camera, controls, chapel, candleSys, atmosphere, audio
 
     document.getElementById('btnMenuAudio').classList.toggle('has-on', audioEngine.anyActive());
   }
+
+  function updateSyncClockUI() {
+    const t = I18N[lang];
+    const btn = document.getElementById('btnSyncClock');
+    btn.classList.toggle('active', syncClock);
+    btn.textContent = syncClock ? t.sync_clock_on : t.sync_clock_off;
+  }
+
+  function formatMMSS(sec) {
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  }
+
+  const timerPill = document.getElementById('timerPill');
+  const timerStateVal = document.getElementById('timerStateVal');
+
+  function stopPrayerTimer(silent = true) {
+    if (timerIntervalId) {
+      clearInterval(timerIntervalId);
+      timerIntervalId = null;
+    }
+    if (timerDoneTimeoutId) {
+      clearTimeout(timerDoneTimeoutId);
+      timerDoneTimeoutId = null;
+    }
+    timerRemainingSec = 0;
+    document.querySelectorAll('#timerBar button[data-mins]').forEach(b => b.classList.remove('active'));
+    timerStateVal.textContent = '--';
+    if (silent) {
+      timerPill.classList.remove('visible');
+    }
+  }
+
+  function startPrayerTimer(mins, btnEl) {
+    stopPrayerTimer(true);
+    timerRemainingSec = Math.round(mins * 60);
+    if (btnEl) btnEl.classList.add('active');
+    audioEngine.ringBell();
+
+    const renderTick = () => {
+      const mmss = formatMMSS(timerRemainingSec);
+      timerStateVal.textContent = mmss;
+      timerPill.textContent = `🕯 ${mmss}`;
+      timerPill.classList.add('visible');
+    };
+    renderTick();
+
+    timerIntervalId = setInterval(() => {
+      timerRemainingSec -= 1;
+      if (timerRemainingSec <= 0) {
+        clearInterval(timerIntervalId);
+        timerIntervalId = null;
+        timerRemainingSec = 0;
+        document.querySelectorAll('#timerBar button[data-mins]').forEach(b => b.classList.remove('active'));
+        timerStateVal.textContent = I18N[lang].timer_done;
+        timerPill.textContent = `🕯 ${I18N[lang].timer_done}`;
+        timerPill.classList.add('visible');
+        audioEngine.ringBell();
+        timerDoneTimeoutId = setTimeout(() => {
+          timerPill.classList.remove('visible');
+          timerStateVal.textContent = '--';
+        }, 5500);
+      } else {
+        renderTick();
+      }
+    }, 1000);
+  }
+
+  // Bottom-left Illuminated Medieval Breviary (150 Psalms)
+  const psalmModal = document.getElementById('psalmModal');
+  const psalmCard = document.getElementById('psalmCard');
+  const psalmSelect = document.getElementById('psalmSelect');
+  const psalmBody = document.getElementById('psalmBody');
+  const psalmRef = document.getElementById('psalmRef');
+
+  function populatePsalmSelect() {
+    psalmSelect.innerHTML = '';
+    for (let n = 1; n <= 150; n++) {
+      const opt = document.createElement('option');
+      opt.value = String(n);
+      opt.textContent = lang === 'zh' ? `诗篇 第 ${n} 篇` : `Psalm ${n}`;
+      psalmSelect.appendChild(opt);
+    }
+    psalmSelect.value = String(currentPsalmNum);
+  }
+
+  function renderPsalm() {
+    psalmSelect.value = String(currentPsalmNum);
+    const entry = psalmsData ? psalmsData[currentPsalmNum - 1] : (FALLBACK_PSALMS[currentPsalmNum] || FALLBACK_PSALMS[23]);
+    const latList = entry.l || [];
+    const transList = lang === 'zh' ? (entry.z || []) : (entry.e || []);
+    const count = Math.max(latList.length, transList.length);
+
+    psalmBody.innerHTML = '';
+    for (let i = 0; i < count; i++) {
+      const row = document.createElement('div');
+      row.className = i === 0 ? 'psalm-verse psalm-verse-first' : 'psalm-verse';
+
+      const latLine = document.createElement('div');
+      latLine.className = 'psalm-latin-line';
+      const latText = (latList[i] || '').trim();
+
+      if (i === 0 && latText.length > 1) {
+        const dropCap = document.createElement('span');
+        dropCap.className = 'psalm-dropcap';
+        dropCap.textContent = latText.charAt(0).toUpperCase();
+        latLine.appendChild(dropCap);
+        latLine.appendChild(document.createTextNode(latText.slice(1)));
+      } else {
+        const vNum = document.createElement('span');
+        vNum.className = 'psalm-vnum';
+        vNum.textContent = String(i + 1);
+        latLine.appendChild(vNum);
+        latLine.appendChild(document.createTextNode(latText));
+      }
+      row.appendChild(latLine);
+
+      if (transList[i]) {
+        const tLine = document.createElement('div');
+        tLine.className = 'psalm-trans-line';
+        tLine.textContent = transList[i];
+        row.appendChild(tLine);
+      }
+      psalmBody.appendChild(row);
+    }
+    psalmBody.scrollTop = 0;
+    psalmRef.textContent = lang === 'zh'
+      ? `诗篇 第 ${currentPsalmNum} 篇 · Vulgata & 和合本`
+      : `Psalm ${currentPsalmNum} · Vulgata & KJV`;
+  }
+
+  function openPsalmModal(jumpToHour = false) {
+    if (jumpToHour) {
+      const litKey = getLiturgicalHourKey(atmosphere.hour);
+      currentPsalmNum = LITURGY_PSALM_MAP[litKey] || 23;
+    }
+    renderPsalm();
+    psalmModal.classList.add('open');
+    psalmModal.setAttribute('aria-hidden', 'false');
+  }
+
+  function closePsalmModal() {
+    psalmModal.classList.remove('open');
+    psalmModal.setAttribute('aria-hidden', 'true');
+  }
+
+  psalmCard.addEventListener('click', (e) => e.stopPropagation());
+
+  psalmSelect.addEventListener('change', (e) => {
+    currentPsalmNum = parseInt(e.target.value, 10) || 1;
+    renderPsalm();
+  });
+  document.getElementById('btnPsalmPrev').addEventListener('click', () => {
+    currentPsalmNum = currentPsalmNum > 1 ? currentPsalmNum - 1 : 150;
+    renderPsalm();
+  });
+  document.getElementById('btnPsalmNext').addEventListener('click', () => {
+    currentPsalmNum = currentPsalmNum < 150 ? currentPsalmNum + 1 : 1;
+    renderPsalm();
+  });
+  document.getElementById('btnPsalmHour').addEventListener('click', () => {
+    const litKey = getLiturgicalHourKey(atmosphere.hour);
+    currentPsalmNum = LITURGY_PSALM_MAP[litKey] || 23;
+    renderPsalm();
+  });
+  document.getElementById('btnPsalmClose').addEventListener('click', () => closePsalmModal());
 
   function applyPreset(key, instant = false) {
     activePreset = key;
@@ -190,12 +433,14 @@ export function setupUI({ camera, controls, chapel, candleSys, atmosphere, audio
     document.getElementById('btnMenuAudio').title = t.tip_audio;
 
     document.getElementById('toggleScaleRef').textContent = chapel.scaleRefGroup.visible ? t.scale_on : t.scale_off;
-    document.getElementById('burnToggleBtn').textContent = candleSys.isBurning ? t.burn_on : t.burn_off;
 
+    populatePsalmSelect();
+    updateSyncClockUI();
     refreshAtmosphereLabels();
     updateIgniteUI();
     updateAudioUI();
     refreshStatusBar();
+    if (psalmModal.classList.contains('open')) renderPsalm();
   }
 
   document.getElementById('btnLang').addEventListener('click', (e) => {
@@ -203,14 +448,14 @@ export function setupUI({ camera, controls, chapel, candleSys, atmosphere, audio
     applyLanguage(lang === 'zh' ? 'en' : 'zh');
   });
 
-  // Wheel FOV zoom
+  // Wheel FOV zoom (allow scrolling inside popovers and the bottom-left breviary card)
   window.addEventListener('wheel', (e) => {
-    if (e.target.closest('.popover')) return;
+    if (e.target.closest('.popover') || e.target.closest('.psalm-card')) return;
     e.preventDefault();
     targetFov = THREE.MathUtils.clamp(targetFov + e.deltaY * 0.025, 22, 68);
   }, { passive: false });
 
-  // Camera presets & keyboard 1-6
+  // Camera presets & keyboard shortcuts (1-6, H immersion mode, Esc)
   document.getElementById('camBar').addEventListener('click', (e) => {
     const btn = e.target.closest('button[data-preset]');
     if (btn) applyPreset(btn.dataset.preset, false);
@@ -218,6 +463,22 @@ export function setupUI({ camera, controls, chapel, candleSys, atmosphere, audio
 
   const presetOrder = ['humanStand', 'humanKneel', 'lookBackDoor', 'panoramaCenter', 'candleClose', 'candleTop'];
   window.addEventListener('keydown', (e) => {
+    if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT')) return;
+    if (e.key === 'Escape') {
+      if (psalmModal.classList.contains('open')) {
+        closePsalmModal();
+      } else if (document.body.classList.contains('ui-hidden')) {
+        document.body.classList.remove('ui-hidden');
+      } else {
+        closeAllPopovers();
+      }
+      return;
+    }
+    if (e.key === 'h' || e.key === 'H') {
+      closeAllPopovers();
+      document.body.classList.toggle('ui-hidden');
+      return;
+    }
     const idx = Number(e.key) - 1;
     if (idx >= 0 && idx < presetOrder.length) applyPreset(presetOrder[idx], false);
   });
@@ -237,45 +498,93 @@ export function setupUI({ camera, controls, chapel, candleSys, atmosphere, audio
     btn.classList.toggle('active', chapel.scaleRefGroup.visible);
   });
 
-  // Ignition controls
+  // Independent candle target selection (synced across Ignite & Physics popovers)
+  function handleTargetBarClick(e) {
+    const btn = e.target.closest('button[data-target]');
+    if (!btn) return;
+    candleTarget = btn.dataset.target;
+    syncCandleTargetUI();
+  }
+  document.getElementById('candleTargetBar').addEventListener('click', handleTargetBarClick);
+  document.getElementById('physicsTargetBar').addEventListener('click', handleTargetBarClick);
+
+  // Ignition controls (play soft snuff breath sound when extinguishing lit candles)
+  const playSnuff = () => audioEngine.playSnuffSound();
+
   document.getElementById('btnLightAll').addEventListener('click', () => {
     candleSys.setLit(0, true);
     candleSys.setLit(1, true);
     updateIgniteUI();
   });
   document.getElementById('btnSnuffAll').addEventListener('click', () => {
-    candleSys.setLit(0, false);
-    candleSys.setLit(1, false);
+    const leftWasLit = candleSys.candles[0].lit;
+    const rightWasLit = candleSys.candles[1].lit;
+    candleSys.setLit(0, false, leftWasLit ? playSnuff : null);
+    candleSys.setLit(1, false, !leftWasLit && rightWasLit ? playSnuff : null);
     updateIgniteUI();
   });
   document.getElementById('btnToggleLeft').addEventListener('click', () => {
-    candleSys.setLit(0, !candleSys.candles[0].lit);
+    const next = !candleSys.candles[0].lit;
+    candleSys.setLit(0, next, next ? null : playSnuff);
     updateIgniteUI();
   });
   document.getElementById('btnToggleRight').addEventListener('click', () => {
-    candleSys.setLit(1, !candleSys.candles[1].lit);
+    const next = !candleSys.candles[1].lit;
+    candleSys.setLit(1, next, next ? null : playSnuff);
     updateIgniteUI();
   });
 
-  const candleHSlider = document.getElementById('candleHSlider');
-  const candleHVal = document.getElementById('candleHVal');
-
   document.getElementById('burnToggleBtn').addEventListener('click', () => {
-    candleSys.isBurning = !candleSys.isBurning;
-    const btn = document.getElementById('burnToggleBtn');
-    btn.textContent = candleSys.isBurning ? I18N[lang].burn_on : I18N[lang].burn_off;
-    btn.classList.toggle('active', candleSys.isBurning);
+    const nextState = !isTargetBurning();
+    if (candleTarget === 'left') candleSys.setCandleBurning(0, nextState);
+    else if (candleTarget === 'right') candleSys.setCandleBurning(1, nextState);
+    else candleSys.setAllBurning(nextState);
+    syncCandleTargetUI();
   });
 
   document.getElementById('relitBtn').addEventListener('click', () => {
-    candleSys.setAllHeight(INITIAL_CANDLE_H);
-    candleHSlider.value = INITIAL_CANDLE_H.toFixed(3);
-    candleHVal.textContent = `${INITIAL_CANDLE_H.toFixed(3)} m`;
+    if (candleTarget === 'left') candleSys.setCandleHeight(0, INITIAL_CANDLE_H);
+    else if (candleTarget === 'right') candleSys.setCandleHeight(1, INITIAL_CANDLE_H);
+    else candleSys.setAllHeight(INITIAL_CANDLE_H);
+    syncCandleTargetUI();
   });
 
-  // Time & weather
+  // Time, real-time sync & weather
   const hourSlider = document.getElementById('hourSlider');
+
+  function disableClockSync() {
+    if (!syncClock) return;
+    syncClock = false;
+    if (syncIntervalId) {
+      clearInterval(syncIntervalId);
+      syncIntervalId = null;
+    }
+    updateSyncClockUI();
+  }
+
+  function applyLocalClock() {
+    const now = new Date();
+    const h = now.getHours() + now.getMinutes() / 60;
+    atmosphere.hour = h;
+    hourSlider.value = h.toFixed(2);
+    atmosphere.apply();
+    refreshAtmosphereLabels();
+    document.querySelectorAll('#timePresets button').forEach(b => b.classList.remove('active'));
+  }
+
+  document.getElementById('btnSyncClock').addEventListener('click', () => {
+    if (syncClock) {
+      disableClockSync();
+    } else {
+      syncClock = true;
+      applyLocalClock();
+      syncIntervalId = setInterval(applyLocalClock, 30000);
+      updateSyncClockUI();
+    }
+  });
+
   hourSlider.addEventListener('input', (e) => {
+    disableClockSync();
     atmosphere.hour = parseFloat(e.target.value);
     atmosphere.apply();
     refreshAtmosphereLabels();
@@ -285,6 +594,7 @@ export function setupUI({ camera, controls, chapel, candleSys, atmosphere, audio
   document.getElementById('timePresets').addEventListener('click', (e) => {
     const btn = e.target.closest('button[data-hour]');
     if (!btn) return;
+    disableClockSync();
     atmosphere.hour = parseFloat(btn.dataset.hour);
     hourSlider.value = atmosphere.hour;
     atmosphere.apply();
@@ -307,10 +617,23 @@ export function setupUI({ camera, controls, chapel, candleSys, atmosphere, audio
     atmosphere.apply();
   });
 
+  // Contemplation timer controls
+  document.getElementById('timerBar').addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-mins]');
+    if (btn) {
+      startPrayerTimer(parseFloat(btn.dataset.mins), btn);
+    }
+  });
+  document.getElementById('btnTimerStop').addEventListener('click', () => {
+    stopPrayerTimer(true);
+  });
+
   // Physics & bloom sliders
   candleHSlider.addEventListener('input', (e) => {
     const h = parseFloat(e.target.value);
-    candleSys.setAllHeight(h);
+    if (candleTarget === 'left') candleSys.setCandleHeight(0, h);
+    else if (candleTarget === 'right') candleSys.setCandleHeight(1, h);
+    else candleSys.setAllHeight(h);
     candleHVal.textContent = `${h.toFixed(3)} m`;
   });
 
@@ -393,6 +716,70 @@ export function setupUI({ camera, controls, chapel, candleSys, atmosphere, audio
     document.getElementById('sacVolVal').textContent = `${Math.round(audioEngine.chantVol * 100)}%`;
   });
 
+  // Direct 3D Scene Click Raycasting (Candles & Open Prayer Book)
+  const canvasWrap = document.getElementById('canvas-wrap');
+  const raycaster = new THREE.Raycaster();
+  const pointerNDC = new THREE.Vector2();
+  let downX = 0;
+  let downY = 0;
+  let lastHoverCheck = 0;
+
+  function isDescendantOf(obj, root) {
+    let cur = obj;
+    while (cur) {
+      if (cur === root) return true;
+      cur = cur.parent;
+    }
+    return false;
+  }
+
+  function raycastInteractive(clientX, clientY) {
+    const rect = canvasWrap.getBoundingClientRect();
+    pointerNDC.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+    pointerNDC.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+    raycaster.setFromCamera(pointerNDC, camera);
+    const targets = [candleSys.candles[0].root, candleSys.candles[1].root];
+    if (chapel.prayerBook) targets.push(chapel.prayerBook);
+    const hits = raycaster.intersectObjects(targets, true);
+    return hits.length > 0 ? hits[0].object : null;
+  }
+
+  canvasWrap.addEventListener('pointerdown', (e) => {
+    downX = e.clientX;
+    downY = e.clientY;
+  });
+
+  canvasWrap.addEventListener('pointerup', (e) => {
+    if (e.button !== 0) return;
+    if (Math.hypot(e.clientX - downX, e.clientY - downY) >= 6) return;
+    const hitObj = raycastInteractive(e.clientX, e.clientY);
+    if (!hitObj) return;
+
+    if (isDescendantOf(hitObj, candleSys.candles[0].root)) {
+      const next = !candleSys.candles[0].lit;
+      candleSys.setLit(0, next, next ? null : playSnuff);
+      updateIgniteUI();
+    } else if (isDescendantOf(hitObj, candleSys.candles[1].root)) {
+      const next = !candleSys.candles[1].lit;
+      candleSys.setLit(1, next, next ? null : playSnuff);
+      updateIgniteUI();
+    } else if (chapel.prayerBook && isDescendantOf(hitObj, chapel.prayerBook)) {
+      if (psalmModal.classList.contains('open')) {
+        closePsalmModal();
+      } else {
+        openPsalmModal(true);
+      }
+    }
+  });
+
+  canvasWrap.addEventListener('pointermove', (e) => {
+    const now = performance.now();
+    if (now - lastHoverCheck < 70) return;
+    lastHoverCheck = now;
+    const hitObj = raycastInteractive(e.clientX, e.clientY);
+    canvasWrap.classList.toggle('pointer-hover', Boolean(hitObj));
+  });
+
   // Initial state
   applyPreset('humanStand', true);
   applyLanguage('zh');
@@ -400,9 +787,9 @@ export function setupUI({ camera, controls, chapel, candleSys, atmosphere, audio
   return {
     update(dt, heightChanged) {
       if (heightChanged) {
-        const avgH = candleSys.getAverageHeight();
-        candleHSlider.value = avgH.toFixed(3);
-        candleHVal.textContent = `${avgH.toFixed(3)} m`;
+        const h = getTargetCandleHeight();
+        candleHSlider.value = h.toFixed(3);
+        candleHVal.textContent = `${h.toFixed(3)} m`;
       }
 
       if (Math.abs(camera.fov - targetFov) > 0.05) {

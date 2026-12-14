@@ -143,107 +143,189 @@ export class ChapelAudioEngine {
     rainMix.connect(this.rainBus);
     rainSrc.start();
 
-    // 4) Gregorian Chant (Mode I Dorian unison male choir formant synthesis)
+    // 4) Upgraded Gregorian Chant (5-voice monastic choir, 3 vocal formants + aspirated breath + stone reverb)
     this.chantBus = ctx.createGain();
     this.chantBus.gain.value = 0.0;
     this.chantBus.connect(this.reverb);
     const dryChant = ctx.createGain();
-    dryChant.gain.value = 0.24;
+    dryChant.gain.value = 0.18;
     this.chantBus.connect(dryChant);
     dryChant.connect(ctx.destination);
 
     this.voiceGain = ctx.createGain();
     this.voiceGain.gain.value = 0.0001;
 
+    // 3 parallel vocal tract formants (F1 chest, F2 vowel color, F3 warm choral presence)
     this.formant1 = ctx.createBiquadFilter();
     this.formant1.type = 'bandpass';
-    this.formant1.frequency.value = 480;
-    this.formant1.Q.value = 3.8;
+    this.formant1.frequency.value = 450;
+    this.formant1.Q.value = 4.2;
 
     this.formant2 = ctx.createBiquadFilter();
     this.formant2.type = 'bandpass';
-    this.formant2.frequency.value = 980;
-    this.formant2.Q.value = 4.6;
+    this.formant2.frequency.value = 920;
+    this.formant2.Q.value = 5.4;
+
+    this.formant3 = ctx.createBiquadFilter();
+    this.formant3.type = 'bandpass';
+    this.formant3.frequency.value = 2350;
+    this.formant3.Q.value = 7.0;
+
+    const f1Gain = ctx.createGain(); f1Gain.gain.value = 0.95;
+    const f2Gain = ctx.createGain(); f2Gain.gain.value = 0.58;
+    const f3Gain = ctx.createGain(); f3Gain.gain.value = 0.16;
 
     const warmLp = ctx.createBiquadFilter();
     warmLp.type = 'lowpass';
-    warmLp.frequency.value = 1850;
+    warmLp.frequency.value = 2100;
+    const chestHp = ctx.createBiquadFilter();
+    chestHp.type = 'highpass';
+    chestHp.frequency.value = 95;
 
     this.voiceMix = ctx.createGain();
-    this.voiceMix.gain.value = 0.24;
+    this.voiceMix.gain.value = 0.22;
     this.voiceMix.connect(this.formant1);
     this.voiceMix.connect(this.formant2);
-    this.formant1.connect(warmLp);
-    this.formant2.connect(warmLp);
-    warmLp.connect(this.voiceGain);
+    this.voiceMix.connect(this.formant3);
+    this.formant1.connect(f1Gain); f1Gain.connect(warmLp);
+    this.formant2.connect(f2Gain); f2Gain.connect(warmLp);
+    this.formant3.connect(f3Gain); f3Gain.connect(warmLp);
+    warmLp.connect(chestHp);
+    chestHp.connect(this.voiceGain);
     this.voiceGain.connect(this.chantBus);
 
-    const vibLfo = ctx.createOscillator();
-    vibLfo.frequency.value = 4.6;
-    const vibDepth = ctx.createGain();
-    vibDepth.gain.value = 1.4;
-    vibLfo.connect(vibDepth);
-    vibLfo.start();
+    // Subtle vocal breath aspiration layer (makes choir sound airy & human rather than electronic)
+    const breathSrc = ctx.createBufferSource();
+    breathSrc.buffer = pinkBuf;
+    breathSrc.loop = true;
+    const breathBp = ctx.createBiquadFilter();
+    breathBp.type = 'bandpass';
+    breathBp.frequency.value = 1350;
+    breathBp.Q.value = 1.6;
+    const breathGain = ctx.createGain();
+    breathGain.gain.value = 0.032;
+    breathSrc.connect(breathBp);
+    breathBp.connect(breathGain);
+    breathGain.connect(this.voiceMix);
+    breathSrc.start();
 
+    // 5-voice monastic choir (4 baritone/tenor monks with organic individual vibrato + 1 soft lower-octave bass)
+    const monkSpecs = [
+      { mult: 1.0, detune: -9.5, vibRate: 4.1, vibHz: 1.1, gain: 0.26 },
+      { mult: 1.0, detune: -3.2, vibRate: 4.5, vibHz: 1.3, gain: 0.28 },
+      { mult: 1.0, detune:  3.6, vibRate: 4.9, vibHz: 1.2, gain: 0.28 },
+      { mult: 1.0, detune:  9.8, vibRate: 4.3, vibHz: 1.0, gain: 0.24 },
+      { mult: 0.5, detune: -2.0, vibRate: 3.7, vibHz: 0.6, gain: 0.17 }
+    ];
     this.chantOscs = [];
-    for (const detuneCents of [-5.5, 0.0, 5.5]) {
+    for (const m of monkSpecs) {
       const osc = ctx.createOscillator();
       osc.type = 'sawtooth';
-      osc.frequency.value = 146.83;
-      osc.detune.value = detuneCents;
-      vibDepth.connect(osc.frequency);
-      const subGain = ctx.createGain();
-      subGain.gain.value = 0.34;
-      osc.connect(subGain);
-      subGain.connect(this.voiceMix);
+      osc.frequency.value = 146.83 * m.mult;
+      osc.detune.value = m.detune;
+
+      const lfo = ctx.createOscillator();
+      lfo.frequency.value = m.vibRate;
+      const lfoG = ctx.createGain();
+      lfoG.gain.value = m.vibHz;
+      lfo.connect(lfoG);
+      lfoG.connect(osc.frequency);
+      lfo.start();
+
+      const subG = ctx.createGain();
+      subG.gain.value = m.gain;
+      osc.connect(subG);
+      subG.connect(this.voiceMix);
       osc.start();
-      this.chantOscs.push(osc);
+      this.chantOscs.push({ osc, mult: m.mult, baseDetune: m.detune });
     }
 
+    // Soft modal Ison drone (D2)
     const ison = ctx.createOscillator();
     ison.type = 'triangle';
     ison.frequency.value = 73.42;
     const isonLp = ctx.createBiquadFilter();
     isonLp.type = 'lowpass';
-    isonLp.frequency.value = 220;
+    isonLp.frequency.value = 195;
     const isonGain = ctx.createGain();
-    isonGain.gain.value = 0.065;
+    isonGain.gain.value = 0.052;
     ison.connect(isonLp);
     isonLp.connect(isonGain);
     isonGain.connect(this.chantBus);
     ison.start();
 
+    // [freqHz, durMs, f1, f2, f3] — Authentic Mode I Dorian Latin vowel contours (A/E/O/U) with phrase breaths
     this.chantPhrases = [
-      [[146.83, 1050, 440, 880], [174.61, 880, 520, 1020], [196.00, 960, 560, 1080], [220.00, 1450, 460, 920],
-       [220.00, 820, 420, 840], [196.00, 860, 520, 990], [174.61, 900, 460, 900], [164.81, 880, 480, 940], [146.83, 1850, 400, 800], [0, 1500, 420, 840]],
-      [[220.00, 1180, 480, 960], [261.63, 940, 410, 860], [246.94, 880, 500, 1040], [220.00, 1100, 540, 1080],
-       [196.00, 860, 460, 900], [220.00, 1300, 430, 860], [174.61, 880, 500, 980], [196.00, 940, 450, 880], [220.00, 1650, 410, 820], [0, 1650, 420, 840]],
-      [[220.00, 1020, 520, 1020], [196.00, 860, 470, 920], [174.61, 920, 440, 860], [196.00, 840, 510, 990],
-       [174.61, 880, 450, 890], [164.81, 960, 490, 960], [146.83, 1080, 420, 840], [130.81, 860, 390, 780], [146.83, 2200, 400, 800], [0, 1900, 420, 840]]
+      [[146.83, 1250, 420, 820, 2250], [174.61, 980, 560, 1080, 2400], [196.00, 1080, 490, 960, 2320], [220.00, 1650, 440, 860, 2280],
+       [220.00, 900, 380, 760, 2200], [196.00, 960, 540, 1050, 2380], [174.61, 1020, 460, 900, 2300], [164.81, 980, 500, 990, 2340], [146.83, 2150, 390, 780, 2220], [0, 1800, 420, 840, 2250]],
+      [[220.00, 1320, 480, 950, 2320], [261.63, 1040, 370, 760, 2220], [246.94, 960, 510, 1020, 2380], [220.00, 1280, 560, 1100, 2420],
+       [196.00, 940, 450, 880, 2300], [220.00, 1480, 410, 820, 2260], [174.61, 960, 520, 1010, 2360], [196.00, 1060, 440, 870, 2280], [220.00, 1950, 390, 780, 2220], [0, 1950, 420, 840, 2250]],
+      [[220.00, 1150, 530, 1040, 2380], [196.00, 940, 460, 910, 2300], [174.61, 1040, 420, 830, 2260], [196.00, 920, 510, 1000, 2360],
+       [174.61, 980, 450, 880, 2290], [164.81, 1080, 490, 960, 2330], [146.83, 1220, 410, 820, 2240], [130.81, 980, 360, 740, 2180], [146.83, 2500, 390, 780, 2200], [0, 2200, 420, 840, 2250]]
     ];
+  }
+
+  // Synthesized resonant bronze Sanctus Bell routed through the stone chapel reverb
+  ringBell() {
+    this.ensureContext();
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const master = ctx.createGain();
+    master.gain.setValueAtTime(0.32, now);
+    master.connect(this.reverb);
+    const dry = ctx.createGain();
+    dry.gain.value = 0.28;
+    master.connect(dry);
+    dry.connect(ctx.destination);
+
+    const fundamental = 523.25; // C5 bright chapel bronze bell
+    const partials = [
+      { ratio: 0.5,  amp: 0.35, decay: 4.2 },
+      { ratio: 1.0,  amp: 0.70, decay: 3.6 },
+      { ratio: 1.20, amp: 0.42, decay: 2.8 },
+      { ratio: 2.0,  amp: 0.32, decay: 2.2 },
+      { ratio: 2.76, amp: 0.18, decay: 1.5 },
+      { ratio: 4.07, amp: 0.10, decay: 0.9 }
+    ];
+    for (const p of partials) {
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(fundamental * p.ratio, now);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(p.amp * 0.35, now + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + p.decay);
+      osc.connect(g);
+      g.connect(master);
+      osc.start(now);
+      osc.stop(now + p.decay + 0.05);
+    }
   }
 
   scheduleNextChantNote() {
     if (!this.ctx || !this.chantOn) return;
     const phrase = this.chantPhrases[this.phraseIdx % this.chantPhrases.length];
-    const [freq, durMs, f1, f2] = phrase[this.noteIdx];
+    const [freq, durMs, f1, f2, f3] = phrase[this.noteIdx];
     const now = this.ctx.currentTime;
     const durSec = durMs / 1000;
 
     if (freq > 0) {
-      for (const osc of this.chantOscs) {
-        osc.frequency.cancelScheduledValues(now);
-        osc.frequency.setTargetAtTime(freq, now, 0.055);
+      for (const v of this.chantOscs) {
+        v.osc.frequency.cancelScheduledValues(now);
+        // Subtle organic portamento & per-monk phrasing drift
+        v.osc.frequency.setTargetAtTime(freq * v.mult, now, 0.075);
+        v.osc.detune.setTargetAtTime(v.baseDetune + (Math.random() - 0.5) * 3.5, now, 0.25);
       }
-      this.formant1.frequency.setTargetAtTime(f1, now, 0.14);
-      this.formant2.frequency.setTargetAtTime(f2, now, 0.14);
+      this.formant1.frequency.setTargetAtTime(f1, now, 0.18);
+      this.formant2.frequency.setTargetAtTime(f2, now, 0.18);
+      if (this.formant3) this.formant3.frequency.setTargetAtTime(f3 || 2300, now, 0.22);
 
       this.voiceGain.gain.cancelScheduledValues(now);
-      this.voiceGain.gain.setTargetAtTime(0.46, now, 0.18);
-      this.voiceGain.gain.setTargetAtTime(0.36, now + durSec * 0.65, 0.25);
+      this.voiceGain.gain.setTargetAtTime(0.46, now, 0.22);
+      this.voiceGain.gain.setTargetAtTime(0.32, now + durSec * 0.68, 0.28);
     } else {
       this.voiceGain.gain.cancelScheduledValues(now);
-      this.voiceGain.gain.setTargetAtTime(0.0001, now, 0.22);
+      this.voiceGain.gain.setTargetAtTime(0.0001, now, 0.26);
     }
 
     this.noteIdx++;
@@ -327,6 +409,40 @@ export class ChapelAudioEngine {
       }
       this.voiceGain.gain.setTargetAtTime(0.0001, now, 0.25);
     }
+  }
+
+  playSnuffSound() {
+    if (!this.ctx && !this.candleOn) return;
+    this.ensureContext();
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const now = this.ctx.currentTime;
+    const sr = this.ctx.sampleRate;
+    const dur = 0.42;
+    const buf = this.ctx.createBuffer(1, Math.floor(sr * dur), sr);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < data.length; i++) {
+      const t = i / data.length;
+      // Soft breath puff envelope + gentle warm wick hiss
+      const env = Math.sin(Math.min(1, t * 5.0) * Math.PI * 0.5) * Math.pow(1 - t, 2.2);
+      data[i] = (Math.random() * 2 - 1) * env;
+    }
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = buf;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(950, now);
+    bp.frequency.exponentialRampToValueAtTime(340, now + dur);
+    bp.Q.value = 1.1;
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(0.16 * Math.max(0.4, this.candleVol), now + 0.035);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+    noise.connect(bp);
+    bp.connect(gain);
+    gain.connect(this.masterGain || this.ctx.destination);
+    noise.start(now);
   }
 
   updateDynamic(windVal, anyLit) {
