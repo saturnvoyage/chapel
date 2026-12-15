@@ -16,7 +16,7 @@ Created and maintained by **Hilda Xiao** with the help of Google Gemini. Release
 - **Textures:** CC0 PBR stone, limestone, oak, flagstone, and antique brass maps from Poly Haven (`assets/textures/`), with procedural fallbacks.
 - **Scripture & Typography:** Public-domain 150 Psalms (`assets/psalms.json`) combining Vulgata Clementina (Latin), Chinese Union Version (和合本), and King James Version (English), typeset in `Cinzel` and `EB Garamond` via Google Fonts.
 
-Last Updated: 14 Dec 2026
+Last Updated: 15 Dec 2026
 
 ## Highlights
 
@@ -35,7 +35,7 @@ Because the project uses native ES Modules, serve it over HTTP rather than openi
 
 ```bash
 cd chapel-beeswax-candle-v2.2
-python3 -m http.server 8005
+python3 -m http.server 8000
 ```
 
-Then open `http://localhost:8005` in your browser.
+Then open `http://localhost:8000` in your browser.
